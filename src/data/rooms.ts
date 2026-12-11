@@ -312,8 +312,11 @@ export const ROOM_CATEGORIES: RoomCategory[] = [
   },
 ];
 
-export function getRoomByCode(code: RoomCode): RoomCategory {
-  return ROOM_CATEGORIES.find((r) => r.code === code) || ROOM_CATEGORIES[0];
+export function getRoomByCode(
+  code: RoomCode,
+  rooms: RoomCategory[] = ROOM_CATEGORIES
+): RoomCategory {
+  return rooms.find((r) => r.code === code) || rooms[0];
 }
 
 export function getMealPlanOptionsForRoom(room: RoomCategory): MealPlanOption[] {
@@ -340,6 +343,34 @@ export function getMealPlanOptionsForRoom(room: RoomCategory): MealPlanOption[] 
         label: 'Breakfast + Lunch + Dinner (+₹1,200/night/room)',
         extraPerNightPerRoom: 1200,
         description: 'Upgrade to include evening dinner service.',
+      },
+    ];
+  }
+  if (room.includedMealPlan === 'Room Only') {
+    return [
+      {
+        id: 'room_only',
+        label: 'Room Only (Standard Stay)',
+        extraPerNightPerRoom: 0,
+        description: 'Accommodation tariff without meals.',
+      },
+      {
+        id: 'upgrade_breakfast',
+        label: 'Add Breakfast (+₹400/night/room)',
+        extraPerNightPerRoom: 400,
+        description: 'Add daily morning breakfast for your stay.',
+      },
+      {
+        id: 'upgrade_breakfast_lunch',
+        label: 'Breakfast + Lunch (+₹900/night/room)',
+        extraPerNightPerRoom: 900,
+        description: 'Add daily breakfast and lunch service.',
+      },
+      {
+        id: 'upgrade_all_meals',
+        label: 'Breakfast + Lunch + Dinner (+₹1,400/night/room)',
+        extraPerNightPerRoom: 1400,
+        description: 'Upgrade to full board with breakfast, lunch, and dinner.',
       },
     ];
   }
@@ -424,6 +455,7 @@ export function calculatePriceBreakdown(params: {
   rooms: number;
   mealExtraPerNightPerRoom: number;
   extraQuantities?: Partial<Record<ExtraOptionId, number>>;
+  extraOptions?: ExtraOptionConfig[];
 }): PriceBreakdown {
   const safeNights = Math.max(1, params.nights);
   const safeRooms = Math.max(1, params.rooms);
@@ -431,10 +463,11 @@ export function calculatePriceBreakdown(params: {
   const roomTotal = roomRate * safeNights * safeRooms;
   const mealUpgradeTotal = params.mealExtraPerNightPerRoom * safeNights * safeRooms;
 
+  const activeExtraOptions = params.extraOptions || EXTRA_OPTIONS;
   const selectedExtras: SelectedExtraSummary[] = [];
   let extraOptionsTotal = 0;
 
-  for (const opt of EXTRA_OPTIONS) {
+  for (const opt of activeExtraOptions) {
     const qty = params.extraQuantities?.[opt.id] || 0;
     if (qty > 0) {
       let totalAmount = 0;
@@ -463,9 +496,13 @@ export function calculatePriceBreakdown(params: {
   const discountAmount = Math.round(subtotal * discountRate);
   const taxableAmount = Math.max(0, subtotal - discountAmount);
 
-  // Standard Indian hospitality GST slabs: 12% up to ₹7,500/night, 18% above ₹7,500/night
-  const taxRate = roomRate > 7500 ? 0.18 : 0.12;
-  const taxLabel = roomRate > 7500 ? 'Applicable Taxes (18% GST)' : 'Applicable Taxes (12% GST)';
+  // If room tariff already includes tax, taxAmount is 0; otherwise 12% up to ₹7,500/night, 18% above ₹7,500/night
+  const taxRate = params.room.includesTax ? 0 : roomRate > 7500 ? 0.18 : 0.12;
+  const taxLabel = params.room.includesTax
+    ? 'Taxes (Included)'
+    : roomRate > 7500
+      ? 'Applicable Taxes (18% GST)'
+      : 'Applicable Taxes (12% GST)';
   const taxAmount = Math.round(taxableAmount * taxRate);
   const finalTotal = taxableAmount + taxAmount;
 
@@ -497,7 +534,11 @@ export function formatINR(amount: number): string {
   }).format(amount);
 }
 
-export function generateEphemeralReferenceId(roomCode: RoomCode): string {
+export function generateEphemeralReferenceId(
+  roomCode: RoomCode,
+  branchId?: string
+): string {
   const randomDigits = Math.floor(1000 + Math.random() * 9000);
-  return `REQ-${roomCode.replace('-', '')}-${randomDigits}`;
+  const prefix = branchId ? `${branchId.toUpperCase()}-` : '';
+  return `REQ-${prefix}${roomCode.replace(/-/g, '')}-${randomDigits}`;
 }

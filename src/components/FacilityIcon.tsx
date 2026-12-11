@@ -9,6 +9,7 @@ import {
   Home,
   Mountain,
   MountainSnow,
+  Snowflake,
   Sun,
   Tv,
   Users,
@@ -26,6 +27,8 @@ interface FacilityIconProps {
 
 export function FacilityIcon({ icon, className = 'w-4 h-4' }: FacilityIconProps) {
   switch (icon) {
+    case 'ac':
+      return <Snowflake className={className} aria-hidden="true" />;
     case 'breakfast':
       return <Coffee className={className} aria-hidden="true" />;
     case 'meals_two':

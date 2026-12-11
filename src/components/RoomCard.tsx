@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Home } from 'lucide-react';
+import { resolveAssetUrl } from '../data/branches';
 import { formatINR } from '../data/rooms';
 import { RoomCategory } from '../types/booking';
 import { FacilityIcon } from './FacilityIcon';
@@ -66,11 +67,36 @@ export function RoomCard({ room, onBookNow }: RoomCardProps) {
                 </div>
                 <div className="border-t border-white/15 pt-2">
                   <div className="text-[11px] text-stone-400">Guest Capacity</div>
-                  <div className="text-sm font-semibold text-white mt-0.5">Max {room.maxGuests} Guests</div>
+                  <div className="text-sm font-semibold text-white mt-0.5">
+                    {room.capacityLabel ? room.capacityLabel.replace('Capacity: ', '') : `Max ${room.maxGuests} Guests`}
+                  </div>
                 </div>
               </div>
               <div className="text-[11px] text-stone-300">
-                Swipe or tap arrows to view room photography
+                Swipe or tap arrows to view room details
+              </div>
+            </div>
+          ) : activeSlide.type === 'detail' ? (
+            <div className="w-full h-full bg-gradient-to-br from-[#0F5C4D] via-[#0B473B] to-stone-900 text-white p-5 flex flex-col justify-between">
+              <div className="flex items-center justify-between text-xs text-teal-100/90 font-mono">
+                <span>{room.code}</span>
+                <span>{room.capacityLabel || `Max ${room.maxGuests} Guests`}</span>
+              </div>
+              <div className="my-auto space-y-2">
+                <div className="font-display text-2xl font-bold tracking-tight text-white">
+                  {room.name}
+                </div>
+                <div className="text-xs text-teal-100/90">
+                  {room.bedConfig} · {room.viewType}
+                </div>
+              </div>
+              <div className="flex items-baseline justify-between border-t border-white/15 pt-2.5">
+                <span className="font-display text-xl font-bold tabular-nums text-white">
+                  {formatINR(room.basePrice)}
+                </span>
+                <span className="text-[11px] text-teal-100/90">
+                  {room.priceLabelSuffix || '+ Tax / Night'}
+                </span>
               </div>
             </div>
           ) : imageErrors[activeSlide.id] || !activeSlide.imageSrc ? (
@@ -82,7 +108,7 @@ export function RoomCard({ room, onBookNow }: RoomCardProps) {
             </div>
           ) : (
             <img
-              src={activeSlide.imageSrc}
+              src={resolveAssetUrl(activeSlide.imageSrc)}
               alt={activeSlide.alt}
               referrerPolicy="no-referrer"
               loading="lazy"
@@ -99,7 +125,7 @@ export function RoomCard({ room, onBookNow }: RoomCardProps) {
           )}
 
           {/* Subtle bottom contrast scrim for caption & dot indicators */}
-          {activeSlide.type !== 'specs' && (
+          {activeSlide.type === 'photo' && (
             <div
               className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/70 via-black/25 to-transparent"
               aria-hidden="true"
@@ -190,7 +216,7 @@ export function RoomCard({ room, onBookNow }: RoomCardProps) {
             </span>
           </div>
           <div className="text-[11.5px] font-medium text-stone-500 leading-tight">
-            + Tax / Night
+            {room.priceLabelSuffix || '+ Tax / Night'}
           </div>
         </div>
 

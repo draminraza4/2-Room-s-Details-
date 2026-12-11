@@ -14,22 +14,28 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { BRANCHES } from '../data/branches';
 import {
   BOOKING_WARNING_TEXT,
   calculateNights,
   calculatePriceBreakdown,
-  EXTRA_OPTIONS,
   formatINR,
   generateEphemeralReferenceId,
   getMealPlanOptionsForRoom,
   getRoomByCode,
-  ROOM_CATEGORIES,
-  WHATSAPP_RESERVATION_DISPLAY,
 } from '../data/rooms';
-import { BookingSubmissionPayload, ExtraOptionId, RoomCategory, RoomCode } from '../types/booking';
+import {
+  BookingSubmissionPayload,
+  BranchConfig,
+  ExtraOptionId,
+  RoomCategory,
+  RoomCode,
+} from '../types/booking';
 import { buildCustomerBookingMessage, buildCustomerWhatsAppUrl } from '../utils/whatsapp';
+import { UpiAppsGrid } from './UpiAppsGrid';
 
 interface BookingModalProps {
+  branch?: BranchConfig;
   selectedRoom: RoomCategory | null;
   onClose: () => void;
 }
@@ -54,11 +60,15 @@ function toLocalDateInputValue(offsetDays: number): string {
   return `${year}-${month}-${day}`;
 }
 
-export function BookingModal({ selectedRoom, onClose }: BookingModalProps) {
+export function BookingModal({
+  branch = BRANCHES.b1,
+  selectedRoom,
+  onClose,
+}: BookingModalProps) {
   const todayStr = useMemo(() => toLocalDateInputValue(0), []);
   const tomorrowStr = useMemo(() => toLocalDateInputValue(1), []);
 
-  const [roomCode, setRoomCode] = useState<RoomCode>('RM-01');
+  const [roomCode, setRoomCode] = useState<RoomCode>(branch.rooms[0]?.code || 'RM-01');
   const [guestName, setGuestName] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
   const [sameAsMobile, setSameAsMobile] = useState(true);
@@ -84,7 +94,10 @@ export function BookingModal({ selectedRoom, onClose }: BookingModalProps) {
   const [submittedPayload, setSubmittedPayload] = useState<BookingSubmissionPayload | null>(null);
   const [copiedMessage, setCopiedMessage] = useState(false);
 
-  const activeRoom = useMemo(() => getRoomByCode(roomCode), [roomCode]);
+  const activeRoom = useMemo(
+    () => getRoomByCode(roomCode, branch.rooms),
+    [roomCode, branch.rooms]
+  );
   const mealOptions = useMemo(() => getMealPlanOptionsForRoom(activeRoom), [activeRoom]);
   const activeMeal = useMemo(
     () => mealOptions.find((m) => m.id === mealPlanId) || mealOptions[0],
@@ -116,7 +129,7 @@ export function BookingModal({ selectedRoom, onClose }: BookingModalProps) {
   // Reset meal plan to room default when room category changes inside form
   const handleRoomCategoryChange = (nextCode: RoomCode) => {
     setRoomCode(nextCode);
-    const nextRoom = getRoomByCode(nextCode);
+    const nextRoom = getRoomByCode(nextCode, branch.rooms);
     const nextMeals = getMealPlanOptionsForRoom(nextRoom);
     setMealPlanId(nextMeals[0].id);
     const maxAllowed = nextRoom.maxGuests * numberOfRooms + extraQuantities.extra_bed;
@@ -161,8 +174,9 @@ export function BookingModal({ selectedRoom, onClose }: BookingModalProps) {
         rooms: numberOfRooms,
         mealExtraPerNightPerRoom: activeMeal.extraPerNightPerRoom,
         extraQuantities,
+        extraOptions: branch.extraOptions,
       }),
-    [activeRoom, nights, numberOfRooms, activeMeal, extraQuantities]
+    [activeRoom, nights, numberOfRooms, activeMeal, extraQuantities, branch.extraOptions]
   );
 
   const maxGuestCapacity = activeRoom.maxGuests * numberOfRooms + extraQuantities.extra_bed;
@@ -209,7 +223,9 @@ export function BookingModal({ selectedRoom, onClose }: BookingModalProps) {
 
     const effectiveWa = (sameAsMobile ? mobileNumber : whatsappNumber).trim();
     const payload: BookingSubmissionPayload = {
-      referenceId: generateEphemeralReferenceId(activeRoom.code),
+      referenceId: generateEphemeralReferenceId(activeRoom.code, branch.id),
+      branchId: branch.id,
+      branchLabel: branch.label,
       guestName: guestName.trim(),
       mobileNumber: mobileNumber.trim(),
       whatsappNumber: effectiveWa,
@@ -245,8 +261,11 @@ export function BookingModal({ selectedRoom, onClose }: BookingModalProps) {
   };
 
   const whatsappUrl = useMemo(
-    () => (submittedPayload ? buildCustomerWhatsAppUrl(submittedPayload) : ''),
-    [submittedPayload]
+    () =>
+      submittedPayload
+        ? buildCustomerWhatsAppUrl(submittedPayload, branch.whatsappNumber)
+        : '',
+    [submittedPayload, branch.whatsappNumber]
   );
 
   return (
@@ -329,9 +348,11 @@ export function BookingModal({ selectedRoom, onClose }: BookingModalProps) {
                         onChange={(e) => handleRoomCategoryChange(e.target.value as RoomCode)}
                         className="w-full min-h-[46px] px-3.5 rounded-xl border border-stone-300 bg-white text-sm font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-teal-700 focus:border-teal-700"
                       >
-                        {ROOM_CATEGORIES.map((room) => (
+                        {branch.rooms.map((room) => (
                           <option key={room.code} value={room.code}>
-                            {room.code} – {room.name} ({formatINR(room.basePrice)} + Tax / Night · Max {room.maxGuests} Guests)
+                            {room.code} – {room.name} ({formatINR(room.basePrice)}{' '}
+                            {room.priceLabelSuffix || '+ Tax / Night'} ·{' '}
+                            {room.capacityLabel || `Max ${room.maxGuests} Guests`})
                           </option>
                         ))}
                       </select>
@@ -528,7 +549,7 @@ export function BookingModal({ selectedRoom, onClose }: BookingModalProps) {
                       </div>
 
                       <div className="space-y-2">
-                        {EXTRA_OPTIONS.map((opt) => {
+                        {branch.extraOptions.map((opt) => {
                           const qty = extraQuantities[opt.id] || 0;
                           if (opt.id === 'extra_bed') {
                             return (
@@ -576,7 +597,10 @@ export function BookingModal({ selectedRoom, onClose }: BookingModalProps) {
                                     onClick={() =>
                                       setExtraQuantities((prev) => ({
                                         ...prev,
-                                        extra_bed: Math.min(numberOfRooms, prev.extra_bed + 1),
+                                        extra_bed: Math.min(
+                                          numberOfRooms * branch.extraBedMaxPerRoom,
+                                          prev.extra_bed + 1
+                                        ),
                                       }))
                                     }
                                     aria-label="Increase extra bed"
@@ -825,10 +849,7 @@ export function BookingModal({ selectedRoom, onClose }: BookingModalProps) {
                           <Smartphone className="w-4 h-4 text-teal-800" aria-hidden="true" />
                           <span>UPI Payment</span>
                         </div>
-                        <p className="text-xs text-stone-600 mt-1 leading-relaxed">
-                          No automatic payment is collected here. After submitting your request, Reservation will
-                          check room availability and manually share its official UPI ID or QR code on WhatsApp.
-                        </p>
+                        <UpiAppsGrid />
                       </div>
                     </label>
                     {errors.paymentMethod && (
@@ -920,7 +941,7 @@ export function BookingModal({ selectedRoom, onClose }: BookingModalProps) {
                     <div className="rounded-2xl border border-stone-200 p-4 space-y-2.5 text-xs text-stone-600">
                       <div className="font-semibold text-stone-900 text-sm flex items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 text-teal-800" aria-hidden="true" />
-                        <span>Next Steps via WhatsApp ({WHATSAPP_RESERVATION_DISPLAY})</span>
+                        <span>Next Steps via WhatsApp ({branch.whatsappDisplay})</span>
                       </div>
                       <ol className="list-decimal list-inside space-y-1.5 leading-relaxed">
                         <li>Click the button below to open WhatsApp with your complete booking details pre-filled.</li>

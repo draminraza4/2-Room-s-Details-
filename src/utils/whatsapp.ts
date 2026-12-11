@@ -5,6 +5,7 @@ export function buildCustomerBookingMessage(booking: BookingSubmissionPayload): 
   const pb = booking.priceBreakdown;
   const lines: string[] = [
     '*NEW ROOM BOOKING REQUEST*',
+    `Location: *${booking.branchLabel}*`,
     `Request Reference: *${booking.referenceId}*`,
     'Status: *NOT CONFIRMED (Pending Payment Verification)*',
     '',
@@ -60,7 +61,10 @@ export function buildCustomerBookingMessage(booking: BookingSubmissionPayload): 
   return lines.join('\n');
 }
 
-export function buildCustomerWhatsAppUrl(booking: BookingSubmissionPayload): string {
+export function buildCustomerWhatsAppUrl(
+  booking: BookingSubmissionPayload,
+  targetNumber: string = WHATSAPP_RESERVATION_NUMBER
+): string {
   const text = encodeURIComponent(buildCustomerBookingMessage(booking));
-  return `https://wa.me/${WHATSAPP_RESERVATION_NUMBER}?text=${text}`;
+  return `https://wa.me/${targetNumber}?text=${text}`;
 }

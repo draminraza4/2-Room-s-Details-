@@ -1,6 +1,9 @@
-export type RoomCode = 'RM-01' | 'RM-02' | 'RM-03' | 'RM-04' | 'RM-05' | 'RM-06';
+export type BranchId = 'b1' | 'b2';
+
+export type RoomCode = string;
 
 export type FacilityIconKey =
+  | 'ac'
   | 'breakfast'
   | 'meals_two'
   | 'meals_all'
@@ -41,6 +44,9 @@ export interface RoomCategory {
   name: string;
   basePrice: number;
   maxGuests: number;
+  capacityLabel?: string;
+  priceLabelSuffix?: string;
+  includesTax?: boolean;
   includedMealPlan: string;
   roomSizeSqFt: number;
   bedConfig: string;
@@ -72,6 +78,17 @@ export interface ExtraOptionConfig {
   unitLabel: string;
 }
 
+export interface BranchConfig {
+  id: BranchId;
+  label: string;
+  slug: string;
+  rooms: RoomCategory[];
+  extraOptions: ExtraOptionConfig[];
+  extraBedMaxPerRoom: number;
+  whatsappNumber: string;
+  whatsappDisplay: string;
+}
+
 export interface SelectedExtraSummary {
   id: ExtraOptionId;
   label: string;
@@ -100,6 +117,8 @@ export interface PriceBreakdown {
 
 export interface BookingSubmissionPayload {
   referenceId: string;
+  branchId: BranchId;
+  branchLabel: string;
   guestName: string;
   mobileNumber: string;
   whatsappNumber: string;
