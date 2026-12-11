@@ -12,7 +12,7 @@ export const WHATSAPP_RESERVATION_NUMBER = '919762896575';
 export const WHATSAPP_RESERVATION_DISPLAY = '+91 9762896575';
 
 export const BOOKING_WARNING_TEXT =
-  'IMPORTANT: Booking is NOT CONFIRMED without advance payment. Booking will only be confirmed after payment verification by Reservation.';
+  'Booking is not confirmed without advance payment. Booking will only be confirmed after payment verification by Reservation.';
 
 export const ROOM_CATEGORIES: RoomCategory[] = [
   {
@@ -404,38 +404,6 @@ export const EXTRA_OPTIONS: ExtraOptionConfig[] = [
     price: 1200,
     pricingType: 'per_night',
     unitLabel: '+₹1,200 / night',
-  },
-  {
-    id: 'early_checkin',
-    label: 'Early Check-in (10:00 AM)',
-    description: 'Priority room readiness from 10:00 AM (subject to availability)',
-    price: 800,
-    pricingType: 'per_room',
-    unitLabel: '+₹800 / room',
-  },
-  {
-    id: 'late_checkout',
-    label: 'Late Check-out (3:00 PM)',
-    description: 'Extended check-out relaxation up to 3:00 PM',
-    price: 800,
-    pricingType: 'per_room',
-    unitLabel: '+₹800 / room',
-  },
-  {
-    id: 'pickup_drop',
-    label: 'Station / Airport Pickup & Drop',
-    description: 'Private cab transfer on arrival and departure',
-    price: 1500,
-    pricingType: 'per_stay',
-    unitLabel: '+₹1,500 / stay',
-  },
-  {
-    id: 'bonfire_dinner',
-    label: 'Private Bonfire & Candlelight Setup',
-    description: 'Evening private bonfire setup with warm seating',
-    price: 1800,
-    pricingType: 'per_stay',
-    unitLabel: '+₹1,800 / stay',
   },
 ];
 

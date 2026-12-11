@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   ExternalLink,
   Minus,
@@ -82,10 +83,6 @@ export function BookingModal({
   const [mealPlanId, setMealPlanId] = useState('');
   const [extraQuantities, setExtraQuantities] = useState<Record<ExtraOptionId, number>>({
     extra_bed: 0,
-    early_checkin: 0,
-    late_checkout: 0,
-    pickup_drop: 0,
-    bonfire_dinner: 0,
   });
   const [specialRequests, setSpecialRequests] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | ''>('UPI');
@@ -93,6 +90,9 @@ export function BookingModal({
   const [step, setStep] = useState<'form' | 'whatsapp'>('form');
   const [submittedPayload, setSubmittedPayload] = useState<BookingSubmissionPayload | null>(null);
   const [copiedMessage, setCopiedMessage] = useState(false);
+  const [openDropdown, setOpenDropdown] = useState<'room' | 'meal' | null>(null);
+
+  const selectorGroupRef = useRef<HTMLDivElement>(null);
 
   const activeRoom = useMemo(
     () => getRoomByCode(roomCode, branch.rooms),
@@ -115,15 +115,12 @@ export function BookingModal({
     setChildren(0);
     setExtraQuantities({
       extra_bed: 0,
-      early_checkin: 0,
-      late_checkout: 0,
-      pickup_drop: 0,
-      bonfire_dinner: 0,
     });
     setErrors({});
     setStep('form');
     setSubmittedPayload(null);
     setCopiedMessage(false);
+    setOpenDropdown(null);
   }, [selectedRoom]);
 
   // Reset meal plan to room default when room category changes inside form
@@ -137,6 +134,7 @@ export function BookingModal({
       setAdults(Math.min(adults, maxAllowed));
       setChildren(Math.max(0, Math.min(children, maxAllowed - Math.min(adults, maxAllowed))));
     }
+    setOpenDropdown(null);
   };
 
   // Sync WhatsApp number if "Same as Mobile" is enabled
@@ -146,7 +144,24 @@ export function BookingModal({
     }
   }, [sameAsMobile, mobileNumber]);
 
-  // Lock background scroll and allow Escape key to close
+  // Close custom dropdown when clicking outside
+  useEffect(() => {
+    if (!openDropdown) return;
+    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (selectorGroupRef.current?.contains(target)) return;
+      setOpenDropdown(null);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+    };
+  }, [openDropdown]);
+
+  // Lock background scroll and allow Escape key to close dropdown or modal
   useEffect(() => {
     if (!selectedRoom) return;
     const prevOverflow = document.body.style.overflow;
@@ -154,7 +169,11 @@ export function BookingModal({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        if (openDropdown) {
+          setOpenDropdown(null);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -162,7 +181,7 @@ export function BookingModal({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [selectedRoom, onClose]);
+  }, [selectedRoom, onClose, openDropdown]);
 
   const nights = useMemo(() => calculateNights(checkIn, checkOut), [checkIn, checkOut]);
 
@@ -301,10 +320,10 @@ export function BookingModal({
             </div>
 
             {/* Sticky Modal Header */}
-            <div className="px-5 sm:px-7 py-3.5 sm:py-4 border-b border-stone-200 flex items-center justify-between gap-3 shrink-0 bg-white">
+            <div className="px-4 sm:px-7 py-3 sm:py-4 border-b border-stone-200 flex items-center justify-between gap-3 shrink-0 bg-white">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-xs text-stone-500">
-                  <span className="font-mono font-semibold text-teal-800">{activeRoom.code}</span>
+                <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-stone-600">
+                  <span className="font-mono font-semibold text-[#0F5C4D]">{activeRoom.code}</span>
                   <span aria-hidden="true">·</span>
                   <span className="truncate">
                     {step === 'form' ? 'Booking Request Form' : 'Final Step — Send via WhatsApp'}
@@ -312,7 +331,7 @@ export function BookingModal({
                 </div>
                 <h2
                   id="booking-modal-title"
-                  className="font-display text-lg sm:text-xl font-bold text-stone-900 truncate"
+                  className="font-display text-base sm:text-xl font-bold text-stone-900 truncate"
                 >
                   {activeRoom.code} – {activeRoom.name}
                 </h2>
@@ -322,75 +341,201 @@ export function BookingModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close booking popup"
-                className="min-w-[44px] min-h-[44px] -mr-2 rounded-full flex items-center justify-center text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+                className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] -mr-1.5 sm:-mr-2 rounded-full flex items-center justify-center text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Scrollable Body */}
-            <div className="overflow-y-auto px-5 sm:px-7 py-5 space-y-6">
+            <div className="overflow-y-auto px-4 sm:px-6 py-3.5 sm:py-4 space-y-4">
               {step === 'form' ? (
-                <form id="booking-request-form" onSubmit={handleSubmitBookingRequest} noValidate className="space-y-6">
+                <form id="booking-request-form" onSubmit={handleSubmitBookingRequest} noValidate className="space-y-4">
                   {/* Section 1: Room Category & Dates */}
-                  <section className="space-y-4">
-                    <h3 className="font-display text-sm font-semibold text-stone-900 uppercase tracking-wider">
+                  <section className="space-y-2.5 sm:space-y-3">
+                    <h3 className="font-display text-[11px] font-bold text-[#0F5C4D] uppercase tracking-wider">
                       Stay & Room Selection
                     </h3>
 
-                    <div>
-                      <label htmlFor="room-category" className="block text-xs font-semibold text-stone-700 mb-1.5">
-                        Room Category *
-                      </label>
-                      <select
-                        id="room-category"
-                        value={roomCode}
-                        onChange={(e) => handleRoomCategoryChange(e.target.value as RoomCode)}
-                        className="w-full min-h-[46px] px-3.5 rounded-xl border border-stone-300 bg-white text-sm font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-teal-700 focus:border-teal-700"
-                      >
-                        {branch.rooms.map((room) => (
-                          <option key={room.code} value={room.code}>
-                            {room.code} – {room.name} ({formatINR(room.basePrice)}{' '}
-                            {room.priceLabelSuffix || '+ Tax / Night'} ·{' '}
-                            {room.capacityLabel || `Max ${room.maxGuests} Guests`})
-                          </option>
-                        ))}
-                      </select>
+                    {/* Compact 2-Column Room Category & Meal Plan */}
+                    <div ref={selectorGroupRef} className="space-y-1.5">
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label htmlFor="room-category" className="block text-[11px] font-semibold text-stone-800 mb-1">
+                            Room Category *
+                          </label>
+                          <button
+                            id="room-category"
+                            type="button"
+                            aria-haspopup="listbox"
+                            aria-expanded={openDropdown === 'room'}
+                            onClick={() => setOpenDropdown((prev) => (prev === 'room' ? null : 'room'))}
+                            className={`w-full min-h-[40px] px-2.5 py-1.5 rounded-xl border bg-white text-left flex items-center justify-between gap-1.5 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-700 ${
+                              openDropdown === 'room' ? 'border-teal-800 ring-2 ring-teal-700/20' : 'border-stone-300'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-stone-900 truncate">
+                                {activeRoom.code} · {activeRoom.name}
+                              </div>
+                              <div className="text-[10px] font-medium text-[#0F5C4D] tabular-nums truncate">
+                                {formatINR(activeRoom.basePrice)} {activeRoom.priceLabelSuffix || '+ Tax'}
+                              </div>
+                            </div>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 text-stone-600 shrink-0 transition-transform duration-150 ${
+                                openDropdown === 'room' ? 'rotate-180 text-[#0F5C4D]' : ''
+                              }`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </div>
+
+                        <div>
+                          <label htmlFor="meal-plan" className="block text-[11px] font-semibold text-stone-800 mb-1">
+                            Meal Plan *
+                          </label>
+                          <button
+                            id="meal-plan"
+                            type="button"
+                            aria-haspopup="listbox"
+                            aria-expanded={openDropdown === 'meal'}
+                            onClick={() => setOpenDropdown((prev) => (prev === 'meal' ? null : 'meal'))}
+                            className={`w-full min-h-[40px] px-2.5 py-1.5 rounded-xl border bg-white text-left flex items-center justify-between gap-1.5 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-700 ${
+                              openDropdown === 'meal' ? 'border-teal-800 ring-2 ring-teal-700/20' : 'border-stone-300'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-stone-900 truncate">
+                                {activeMeal.label}
+                              </div>
+                              <div className="text-[10px] text-stone-600 truncate">
+                                {activeMeal.description}
+                              </div>
+                            </div>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 text-stone-600 shrink-0 transition-transform duration-150 ${
+                                openDropdown === 'meal' ? 'rotate-180 text-[#0F5C4D]' : ''
+                              }`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </div>
+                      </div>
+
+                      {openDropdown === 'room' && (
+                        <div
+                          role="listbox"
+                          aria-label="Room Category"
+                          className="rounded-2xl border border-stone-200 bg-stone-50/80 p-1.5 space-y-1 max-h-56 overflow-y-auto shadow-inner"
+                        >
+                          {branch.rooms.map((room) => {
+                            const isSelected = room.code === activeRoom.code;
+                            return (
+                              <button
+                                key={room.code}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                onClick={() => handleRoomCategoryChange(room.code)}
+                                className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2.5 transition cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-white border border-teal-800/40 shadow-2xs'
+                                    : 'hover:bg-white/80 border border-transparent'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-stone-900 truncate">
+                                    {room.code} – {room.name}
+                                  </div>
+                                  <div className="text-[10.5px] text-stone-600 tabular-nums truncate">
+                                    {formatINR(room.basePrice)} {room.priceLabelSuffix || '+ Tax / Night'} ·{' '}
+                                    {room.capacityLabel || `Max ${room.maxGuests} Guests`}
+                                  </div>
+                                </div>
+                                {isSelected && (
+                                  <Check className="w-4 h-4 text-[#0F5C4D] shrink-0" aria-hidden="true" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {openDropdown === 'meal' && (
+                        <div
+                          role="listbox"
+                          aria-label="Selected Meal Plan"
+                          className="rounded-2xl border border-stone-200 bg-stone-50/80 p-1.5 space-y-1 max-h-52 overflow-y-auto shadow-inner"
+                        >
+                          {mealOptions.map((option) => {
+                            const isSelected = option.id === activeMeal.id;
+                            return (
+                              <button
+                                key={option.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                onClick={() => {
+                                  setMealPlanId(option.id);
+                                  setOpenDropdown(null);
+                                }}
+                                className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2.5 transition cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-white border border-teal-800/40 shadow-2xs'
+                                    : 'hover:bg-white/80 border border-transparent'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-stone-900 truncate">
+                                    {option.label}
+                                  </div>
+                                  <div className="text-[10.5px] text-stone-600 leading-snug">
+                                    {option.description}
+                                  </div>
+                                </div>
+                                {isSelected && (
+                                  <Check className="w-4 h-4 text-[#0F5C4D] shrink-0" aria-hidden="true" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {/* Compact 2-Column Check-in & Check-out Dates */}
+                    <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label htmlFor="check-in" className="block text-xs font-semibold text-stone-700 mb-1.5">
+                        <label htmlFor="check-in" className="block text-[11px] font-semibold text-stone-800 mb-1">
                           Check-in Date *
                         </label>
-                        <div className="relative">
-                          <input
-                            id="check-in"
-                            type="date"
-                            min={todayStr}
-                            value={checkIn}
-                            onChange={(e) => {
-                              const nextIn = e.target.value;
-                              setCheckIn(nextIn);
-                              if (nextIn && checkOut <= nextIn) {
-                                const d = new Date(`${nextIn}T00:00:00`);
-                                d.setDate(d.getDate() + 1);
-                                const y = d.getFullYear();
-                                const m = String(d.getMonth() + 1).padStart(2, '0');
-                                const day = String(d.getDate()).padStart(2, '0');
-                                setCheckOut(`${y}-${m}-${day}`);
-                              }
-                            }}
-                            className={`w-full min-h-[46px] px-3 rounded-xl border text-sm text-stone-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700 ${
-                              errors.checkIn ? 'border-red-500' : 'border-stone-300'
-                            }`}
-                          />
-                        </div>
-                        {errors.checkIn && <p className="text-xs text-red-600 mt-1">{errors.checkIn}</p>}
+                        <input
+                          id="check-in"
+                          type="date"
+                          min={todayStr}
+                          value={checkIn}
+                          onChange={(e) => {
+                            const nextIn = e.target.value;
+                            setCheckIn(nextIn);
+                            if (nextIn && checkOut <= nextIn) {
+                              const d = new Date(`${nextIn}T00:00:00`);
+                              d.setDate(d.getDate() + 1);
+                              const y = d.getFullYear();
+                              const m = String(d.getMonth() + 1).padStart(2, '0');
+                              const day = String(d.getDate()).padStart(2, '0');
+                              setCheckOut(`${y}-${m}-${day}`);
+                            }
+                          }}
+                          className={`w-full min-h-[38px] sm:min-h-[42px] px-2.5 rounded-xl border text-xs sm:text-[13px] font-medium text-stone-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700 ${
+                            errors.checkIn ? 'border-red-500' : 'border-stone-300'
+                          }`}
+                        />
+                        {errors.checkIn && <p className="text-[10.5px] text-red-600 mt-0.5">{errors.checkIn}</p>}
                       </div>
 
                       <div>
-                        <label htmlFor="check-out" className="block text-xs font-semibold text-stone-700 mb-1.5">
+                        <label htmlFor="check-out" className="block text-[11px] font-semibold text-stone-800 mb-1">
                           Check-out Date *
                         </label>
                         <input
@@ -399,270 +544,206 @@ export function BookingModal({
                           min={checkIn || todayStr}
                           value={checkOut}
                           onChange={(e) => setCheckOut(e.target.value)}
-                          className={`w-full min-h-[46px] px-3 rounded-xl border text-sm text-stone-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700 ${
+                          className={`w-full min-h-[38px] sm:min-h-[42px] px-2.5 rounded-xl border text-xs sm:text-[13px] font-medium text-stone-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-700 ${
                             errors.checkOut ? 'border-red-500' : 'border-stone-300'
                           }`}
                         />
-                        {errors.checkOut && <p className="text-xs text-red-600 mt-1">{errors.checkOut}</p>}
-                      </div>
-
-                      <div>
-                        <span className="block text-xs font-semibold text-stone-700 mb-1.5">
-                          Number of Nights
-                        </span>
-                        <div className="min-h-[46px] px-3.5 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-between text-sm font-semibold text-stone-900 tabular-nums">
-                          <span className="flex items-center gap-1.5 text-stone-600 font-medium">
-                            <Calendar className="w-4 h-4 text-teal-800" aria-hidden="true" />
-                            Nights
-                          </span>
-                          <span>{nights > 0 ? `${nights} Night${nights > 1 ? 's' : ''}` : '—'}</span>
-                        </div>
+                        {errors.checkOut && <p className="text-[10.5px] text-red-600 mt-0.5">{errors.checkOut}</p>}
                       </div>
                     </div>
 
-                    {/* Rooms, Adults & Children Steppers */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div className="border border-stone-200 rounded-xl p-3 flex items-center justify-between">
-                        <div>
-                          <div className="text-xs font-semibold text-stone-800">Rooms</div>
-                          <div className="text-[11px] text-stone-500">Max {activeRoom.maxGuests}/room</div>
+                    {/* Compact 2-Column Nights, Rooms, Adults & Children */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="min-h-[40px] border border-stone-200 bg-stone-50 rounded-xl px-2.5 py-1.5 flex items-center justify-between">
+                        <span className="flex items-center gap-1 text-[11px] font-semibold text-stone-700">
+                          <Calendar className="w-3.5 h-3.5 text-[#0F5C4D]" aria-hidden="true" />
+                          Nights
+                        </span>
+                        <span className="text-xs font-bold text-[#0F5C4D] tabular-nums">
+                          {nights > 0 ? `${nights} Night${nights > 1 ? 's' : ''}` : '—'}
+                        </span>
+                      </div>
+
+                      <div className="min-h-[40px] border border-stone-200 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1">
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-semibold text-stone-800 leading-tight">Rooms</div>
+                          <div className="text-[9.5px] text-stone-600 leading-tight">Max {activeRoom.maxGuests}/rm</div>
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
                             onClick={() => setNumberOfRooms((n) => Math.max(1, n - 1))}
                             aria-label="Decrease rooms"
-                            className="w-9 h-9 rounded-lg border border-stone-300 flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
+                            className="w-6 h-6 sm:w-7 sm:h-7 rounded-md border border-stone-300 flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
                           >
-                            <Minus className="w-3.5 h-3.5" />
+                            <Minus className="w-3 h-3" />
                           </button>
-                          <span className="w-6 text-center text-sm font-semibold tabular-nums">
+                          <span className="w-4 text-center text-xs font-semibold text-stone-900 tabular-nums">
                             {numberOfRooms}
                           </span>
                           <button
                             type="button"
                             onClick={() => setNumberOfRooms((n) => Math.min(10, n + 1))}
                             aria-label="Increase rooms"
-                            className="w-9 h-9 rounded-lg border border-stone-300 flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
+                            className="w-6 h-6 sm:w-7 sm:h-7 rounded-md border border-stone-300 flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
                           >
-                            <Plus className="w-3.5 h-3.5" />
+                            <Plus className="w-3 h-3" />
                           </button>
                         </div>
                       </div>
 
-                      <div className="border border-stone-200 rounded-xl p-3 flex items-center justify-between">
-                        <div>
-                          <div className="text-xs font-semibold text-stone-800">Adults</div>
-                          <div className="text-[11px] text-stone-500">Age 13+</div>
+                      <div className="min-h-[40px] border border-stone-200 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1">
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-semibold text-stone-800 leading-tight">Adults</div>
+                          <div className="text-[9.5px] text-stone-600 leading-tight">13+ yrs</div>
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
                             onClick={() => setAdults((a) => Math.max(1, a - 1))}
                             aria-label="Decrease adults"
-                            className="w-9 h-9 rounded-lg border border-stone-300 flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
+                            className="w-6 h-6 sm:w-7 sm:h-7 rounded-md border border-stone-300 flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
                           >
-                            <Minus className="w-3.5 h-3.5" />
+                            <Minus className="w-3 h-3" />
                           </button>
-                          <span className="w-6 text-center text-sm font-semibold tabular-nums">{adults}</span>
+                          <span className="w-4 text-center text-xs font-semibold text-stone-900 tabular-nums">{adults}</span>
                           <button
                             type="button"
                             onClick={() => setAdults((a) => Math.min(maxGuestCapacity, a + 1))}
                             aria-label="Increase adults"
-                            className="w-9 h-9 rounded-lg border border-stone-300 flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
+                            className="w-6 h-6 sm:w-7 sm:h-7 rounded-md border border-stone-300 flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
                           >
-                            <Plus className="w-3.5 h-3.5" />
+                            <Plus className="w-3 h-3" />
                           </button>
                         </div>
                       </div>
 
-                      <div className="border border-stone-200 rounded-xl p-3 flex items-center justify-between">
-                        <div>
-                          <div className="text-xs font-semibold text-stone-800">Children</div>
-                          <div className="text-[11px] text-stone-500">Age 0–12</div>
+                      <div className="min-h-[40px] border border-stone-200 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1">
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-semibold text-stone-800 leading-tight">Children</div>
+                          <div className="text-[9.5px] text-stone-600 leading-tight">0–12 yrs</div>
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
                             onClick={() => setChildren((c) => Math.max(0, c - 1))}
                             aria-label="Decrease children"
-                            className="w-9 h-9 rounded-lg border border-stone-300 flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
+                            className="w-6 h-6 sm:w-7 sm:h-7 rounded-md border border-stone-300 flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
                           >
-                            <Minus className="w-3.5 h-3.5" />
+                            <Minus className="w-3 h-3" />
                           </button>
-                          <span className="w-6 text-center text-sm font-semibold tabular-nums">
+                          <span className="w-4 text-center text-xs font-semibold text-stone-900 tabular-nums">
                             {children}
                           </span>
                           <button
                             type="button"
                             onClick={() => setChildren((c) => Math.min(maxGuestCapacity, c + 1))}
                             aria-label="Increase children"
-                            className="w-9 h-9 rounded-lg border border-stone-300 flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
+                            className="w-6 h-6 sm:w-7 sm:h-7 rounded-md border border-stone-300 flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
                           >
-                            <Plus className="w-3.5 h-3.5" />
+                            <Plus className="w-3 h-3" />
                           </button>
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-xs text-stone-600 px-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-700 px-0.5">
                       <span className="flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5 text-teal-800" aria-hidden="true" />
-                        Occupancy: <strong className="tabular-nums">{totalGuests}</strong> of{' '}
-                        <strong className="tabular-nums">{maxGuestCapacity}</strong> max guests
+                        <Users className="w-3.5 h-3.5 text-[#0F5C4D]" aria-hidden="true" />
+                        Occupancy: <strong className="tabular-nums text-[#0F5C4D]">{totalGuests}</strong> of{' '}
+                        <strong className="tabular-nums text-stone-900">{maxGuestCapacity}</strong> max guests
                       </span>
                       {nights >= 3 && (
-                        <span className="font-semibold text-teal-800">10% Long-Stay Discount Active</span>
+                        <span className="font-semibold text-[#0F5C4D]">10% Long-Stay Discount Active</span>
                       )}
                     </div>
-                    {errors.guests && <p className="text-xs text-red-600">{errors.guests}</p>}
+                    {errors.guests && <p className="text-[11px] text-red-600">{errors.guests}</p>}
 
-                    {/* Meal Plan Selector */}
-                    <div>
-                      <label htmlFor="meal-plan" className="block text-xs font-semibold text-stone-700 mb-1.5">
-                        Selected Meal Plan *
-                      </label>
-                      <select
-                        id="meal-plan"
-                        value={activeMeal.id}
-                        onChange={(e) => setMealPlanId(e.target.value)}
-                        className="w-full min-h-[46px] px-3.5 rounded-xl border border-stone-300 bg-white text-sm font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-teal-700"
-                      >
-                        {mealOptions.map((option) => (
-                          <option key={option.id} value={option.id}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                      <p className="text-[11.5px] text-stone-500 mt-1">{activeMeal.description}</p>
-                    </div>
-
-                    {/* Extra Options (Available for All 6 Room Categories) */}
-                    <div className="pt-2 space-y-2.5">
+                    {/* Extra Bed Option */}
+                    <div className="pt-0.5 space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-stone-700">
+                        <span className="text-[11px] font-semibold text-stone-800">
                           Extra Options (Optional)
                         </span>
-                        <span className="text-[11px] text-stone-500">
+                        <span className="text-[10.5px] font-medium text-[#0F5C4D]">
                           Available for {activeRoom.code}
                         </span>
                       </div>
 
-                      <div className="space-y-2">
-                        {branch.extraOptions.map((opt) => {
-                          const qty = extraQuantities[opt.id] || 0;
-                          if (opt.id === 'extra_bed') {
-                            return (
-                              <div
-                                key={opt.id}
-                                className={`rounded-xl border p-3 flex items-center justify-between gap-3 transition ${
-                                  qty > 0
-                                    ? 'border-teal-800 bg-teal-50/40'
-                                    : 'border-stone-200 bg-white'
-                                }`}
-                              >
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-xs font-semibold text-stone-900">
-                                      {opt.label}
-                                    </span>
-                                    <span className="text-[11px] font-semibold text-teal-800 tabular-nums">
-                                      {opt.unitLabel}
-                                    </span>
-                                  </div>
-                                  <p className="text-[11px] text-stone-500 mt-0.5 leading-snug">
-                                    {opt.description}
-                                  </p>
-                                </div>
-
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setExtraQuantities((prev) => {
-                                        const nextBed = Math.max(0, prev.extra_bed - 1);
-                                        return { ...prev, extra_bed: nextBed };
-                                      })
-                                    }
-                                    aria-label="Decrease extra bed"
-                                    className="w-9 h-9 rounded-lg border border-stone-300 bg-white flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
-                                  >
-                                    <Minus className="w-3.5 h-3.5" />
-                                  </button>
-                                  <span className="w-5 text-center text-sm font-semibold tabular-nums">
-                                    {qty}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setExtraQuantities((prev) => ({
-                                        ...prev,
-                                        extra_bed: Math.min(
-                                          numberOfRooms * branch.extraBedMaxPerRoom,
-                                          prev.extra_bed + 1
-                                        ),
-                                      }))
-                                    }
-                                    aria-label="Increase extra bed"
-                                    className="w-9 h-9 rounded-lg border border-stone-300 bg-white flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
-                                  >
-                                    <Plus className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
+                      {branch.extraOptions.map((opt) => {
+                        const qty = extraQuantities[opt.id] || 0;
+                        return (
+                          <div
+                            key={opt.id}
+                            className={`rounded-xl border px-2.5 py-2 flex items-center justify-between gap-2.5 transition ${
+                              qty > 0
+                                ? 'border-teal-800 bg-teal-50/40'
+                                : 'border-stone-200 bg-white'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-[11.5px] sm:text-xs font-semibold text-stone-900">
+                                  {opt.label}
+                                </span>
+                                <span className="text-[10.5px] font-semibold text-[#0F5C4D] tabular-nums">
+                                  {opt.unitLabel}
+                                </span>
                               </div>
-                            );
-                          }
+                              <p className="text-[10.5px] text-stone-600 leading-snug">
+                                {opt.description}
+                              </p>
+                            </div>
 
-                          const checked = qty > 0;
-                          return (
-                            <label
-                              key={opt.id}
-                              className={`rounded-xl border p-3 flex items-start gap-3 cursor-pointer transition ${
-                                checked
-                                  ? 'border-teal-800 bg-teal-50/40'
-                                  : 'border-stone-200 bg-white hover:border-stone-300'
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={(e) =>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExtraQuantities((prev) => {
+                                    const nextBed = Math.max(0, prev.extra_bed - 1);
+                                    return { ...prev, extra_bed: nextBed };
+                                  })
+                                }
+                                aria-label="Decrease extra bed"
+                                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg border border-stone-300 bg-white flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <span className="w-4 text-center text-xs font-semibold tabular-nums">
+                                {qty}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
                                   setExtraQuantities((prev) => ({
                                     ...prev,
-                                    [opt.id]: e.target.checked ? 1 : 0,
+                                    extra_bed: Math.min(
+                                      numberOfRooms * branch.extraBedMaxPerRoom,
+                                      prev.extra_bed + 1
+                                    ),
                                   }))
                                 }
-                                className="mt-0.5 rounded border-stone-300 text-teal-800 focus:ring-teal-700"
-                              />
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-xs font-semibold text-stone-900">
-                                    {opt.label}
-                                  </span>
-                                  <span className="text-[11px] font-semibold text-teal-800 tabular-nums shrink-0">
-                                    {opt.unitLabel}
-                                  </span>
-                                </div>
-                                <p className="text-[11px] text-stone-500 mt-0.5 leading-snug">
-                                  {opt.description}
-                                </p>
-                              </div>
-                            </label>
-                          );
-                        })}
-                      </div>
+                                aria-label="Increase extra bed"
+                                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg border border-stone-300 bg-white flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </section>
 
-                  {/* Section 2: Guest Contact Details */}
-                  <section className="space-y-4 pt-4 border-t border-stone-200">
-                    <h3 className="font-display text-sm font-semibold text-stone-900 uppercase tracking-wider">
+                  {/* Section 2: Guest Contact Details (Compact 2-Column Grid) */}
+                  <section className="space-y-2.5 pt-3 border-t border-stone-200">
+                    <h3 className="font-display text-[11px] font-bold text-[#0F5C4D] uppercase tracking-wider">
                       Guest Details
                     </h3>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                      <div className="sm:col-span-2">
-                        <label htmlFor="guest-name" className="block text-xs font-semibold text-stone-700 mb-1.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label htmlFor="guest-name" className="block text-[11px] font-semibold text-stone-800 mb-1">
                           Full Name *
                         </label>
                         <input
@@ -671,15 +752,32 @@ export function BookingModal({
                           placeholder="e.g. Aarav Sharma"
                           value={guestName}
                           onChange={(e) => setGuestName(e.target.value)}
-                          className={`w-full min-h-[46px] px-3.5 rounded-xl border text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-700 ${
+                          className={`w-full min-h-[38px] sm:min-h-[42px] px-2.5 rounded-xl border text-xs sm:text-[13px] font-medium text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-700 ${
                             errors.guestName ? 'border-red-500' : 'border-stone-300'
                           }`}
                         />
-                        {errors.guestName && <p className="text-xs text-red-600 mt-1">{errors.guestName}</p>}
+                        {errors.guestName && <p className="text-[10.5px] text-red-600 mt-0.5">{errors.guestName}</p>}
                       </div>
 
                       <div>
-                        <label htmlFor="mobile-number" className="block text-xs font-semibold text-stone-700 mb-1.5">
+                        <label htmlFor="email-address" className="block text-[11px] font-semibold text-stone-800 mb-1">
+                          Email Address *
+                        </label>
+                        <input
+                          id="email-address"
+                          type="email"
+                          placeholder="name@example.com"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          className={`w-full min-h-[38px] sm:min-h-[42px] px-2.5 rounded-xl border text-xs sm:text-[13px] font-medium text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-700 ${
+                            errors.email ? 'border-red-500' : 'border-stone-300'
+                          }`}
+                        />
+                        {errors.email && <p className="text-[10.5px] text-red-600 mt-0.5">{errors.email}</p>}
+                      </div>
+
+                      <div>
+                        <label htmlFor="mobile-number" className="block text-[11px] font-semibold text-stone-800 mb-1">
                           Mobile Number *
                         </label>
                         <input
@@ -688,28 +786,28 @@ export function BookingModal({
                           placeholder="+91 98XXXXXXXX"
                           value={mobileNumber}
                           onChange={(e) => setMobileNumber(e.target.value)}
-                          className={`w-full min-h-[46px] px-3.5 rounded-xl border text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-700 ${
+                          className={`w-full min-h-[38px] sm:min-h-[42px] px-2.5 rounded-xl border text-xs sm:text-[13px] font-medium text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-700 ${
                             errors.mobileNumber ? 'border-red-500' : 'border-stone-300'
                           }`}
                         />
                         {errors.mobileNumber && (
-                          <p className="text-xs text-red-600 mt-1">{errors.mobileNumber}</p>
+                          <p className="text-[10.5px] text-red-600 mt-0.5">{errors.mobileNumber}</p>
                         )}
                       </div>
 
                       <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label htmlFor="whatsapp-number" className="text-xs font-semibold text-stone-700">
-                            WhatsApp Number *
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <label htmlFor="whatsapp-number" className="text-[11px] font-semibold text-stone-800 truncate">
+                            WhatsApp *
                           </label>
-                          <label className="inline-flex items-center gap-1.5 text-[11.5px] text-teal-800 font-medium cursor-pointer">
+                          <label className="inline-flex items-center gap-1 text-[10px] text-[#0F5C4D] font-semibold cursor-pointer shrink-0">
                             <input
                               type="checkbox"
                               checked={sameAsMobile}
                               onChange={(e) => setSameAsMobile(e.target.checked)}
-                              className="rounded border-stone-300 text-teal-800 focus:ring-teal-700"
+                              className="w-3 h-3 rounded border-stone-300 text-teal-800 focus:ring-teal-700"
                             />
-                            Same as mobile
+                            Same
                           </label>
                         </div>
                         <input
@@ -719,104 +817,87 @@ export function BookingModal({
                           disabled={sameAsMobile}
                           value={sameAsMobile ? mobileNumber : whatsappNumber}
                           onChange={(e) => setWhatsappNumber(e.target.value)}
-                          className={`w-full min-h-[46px] px-3.5 rounded-xl border text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-700 disabled:bg-stone-50 disabled:text-stone-500 ${
+                          className={`w-full min-h-[38px] sm:min-h-[42px] px-2.5 rounded-xl border text-xs sm:text-[13px] font-medium text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-700 disabled:bg-stone-50 disabled:text-stone-600 ${
                             errors.whatsappNumber ? 'border-red-500' : 'border-stone-300'
                           }`}
                         />
                         {errors.whatsappNumber && (
-                          <p className="text-xs text-red-600 mt-1">{errors.whatsappNumber}</p>
+                          <p className="text-[10.5px] text-red-600 mt-0.5">{errors.whatsappNumber}</p>
                         )}
                       </div>
 
-                      <div className="sm:col-span-2">
-                        <label htmlFor="email-address" className="block text-xs font-semibold text-stone-700 mb-1.5">
-                          Email Address *
-                        </label>
-                        <input
-                          id="email-address"
-                          type="email"
-                          placeholder="name@example.com"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          className={`w-full min-h-[46px] px-3.5 rounded-xl border text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-700 ${
-                            errors.email ? 'border-red-500' : 'border-stone-300'
-                          }`}
-                        />
-                        {errors.email && <p className="text-xs text-red-600 mt-1">{errors.email}</p>}
-                      </div>
-
-                      <div className="sm:col-span-2">
-                        <label htmlFor="special-requests" className="block text-xs font-semibold text-stone-700 mb-1.5">
+                      <div className="col-span-2">
+                        <label htmlFor="special-requests" className="block text-[11px] font-semibold text-stone-800 mb-1">
                           Special Requests (Optional)
                         </label>
-                        <textarea
+                        <input
                           id="special-requests"
-                          rows={2}
+                          type="text"
                           maxLength={400}
                           placeholder="Early check-in preference, dietary notes, extra pillow, etc."
                           value={specialRequests}
                           onChange={(e) => setSpecialRequests(e.target.value)}
-                          className="w-full p-3.5 rounded-xl border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-700 resize-none"
+                          className="w-full min-h-[38px] sm:min-h-[42px] px-2.5 rounded-xl border border-stone-300 text-xs sm:text-[13px] font-medium text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-700"
                         />
                       </div>
                     </div>
                   </section>
 
                   {/* Section 3: Complete Booking Price Summary */}
-                  <section className="pt-4 border-t border-stone-200">
-                    <h3 className="font-display text-sm font-semibold text-stone-900 uppercase tracking-wider mb-3">
+                  <section className="pt-3 border-t border-stone-200">
+                    <h3 className="font-display text-[11px] font-bold text-[#0F5C4D] uppercase tracking-wider mb-2">
                       Booking Summary & Price Breakdown
                     </h3>
-                    <div className="rounded-2xl bg-stone-50 border border-stone-200 p-4 space-y-2.5 text-sm">
-                      <div className="flex justify-between gap-2 text-stone-600">
+                    <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3 sm:p-3.5 space-y-1.5 text-[11.5px] sm:text-xs">
+                      <div className="flex justify-between gap-2 text-stone-700">
                         <span>Selected Room</span>
                         <span className="font-semibold text-stone-900 text-right">
                           {activeRoom.code} – {activeRoom.name}
                         </span>
                       </div>
-                      <div className="flex justify-between gap-2 text-stone-600">
+                      <div className="flex justify-between gap-2 text-stone-700">
                         <span>Room Price × Nights × Rooms</span>
-                        <span className="tabular-nums font-medium text-stone-900">
+                        <span className="tabular-nums font-semibold text-stone-900 text-right">
                           {formatINR(priceBreakdown.roomRate)} × {priceBreakdown.nights} × {priceBreakdown.rooms} ={' '}
                           {formatINR(priceBreakdown.roomTotal)}
                         </span>
                       </div>
                       {priceBreakdown.mealUpgradeTotal > 0 && (
-                        <div className="flex justify-between gap-2 text-stone-600">
+                        <div className="flex justify-between gap-2 text-stone-700">
                           <span>Meal Plan Upgrade</span>
-                          <span className="tabular-nums font-medium text-stone-900">
+                          <span className="tabular-nums font-semibold text-stone-900">
                             {formatINR(priceBreakdown.mealUpgradeTotal)}
                           </span>
                         </div>
                       )}
                       {priceBreakdown.selectedExtras.map((extra) => (
-                        <div key={extra.id} className="flex justify-between gap-2 text-stone-600">
+                        <div key={extra.id} className="flex justify-between gap-2 text-stone-700">
                           <span>
                             {extra.label}
                             {extra.quantity > 1 ? ` × ${extra.quantity}` : ''}
                           </span>
-                          <span className="tabular-nums font-medium text-stone-900">
+                          <span className="tabular-nums font-semibold text-stone-900">
                             {formatINR(extra.totalAmount)}
                           </span>
                         </div>
                       ))}
                       {priceBreakdown.discountAmount > 0 && (
-                        <div className="flex justify-between gap-2 text-teal-800 font-medium">
+                        <div className="flex justify-between gap-2 text-[#0F5C4D] font-semibold">
                           <span>{priceBreakdown.discountLabel}</span>
                           <span className="tabular-nums">-{formatINR(priceBreakdown.discountAmount)}</span>
                         </div>
                       )}
-                      <div className="flex justify-between gap-2 text-stone-600">
+                      <div className="flex justify-between gap-2 text-stone-700">
                         <span>{priceBreakdown.taxLabel}</span>
-                        <span className="tabular-nums font-medium text-stone-900">
+                        <span className="tabular-nums font-semibold text-stone-900">
                           {formatINR(priceBreakdown.taxAmount)}
                         </span>
                       </div>
-                      <div className="pt-2.5 border-t border-stone-200 flex items-baseline justify-between gap-2">
-                        <span className="font-display font-bold text-stone-900 text-base">
+                      <div className="pt-2 border-t border-stone-200 flex items-baseline justify-between gap-2">
+                        <span className="font-display font-bold text-stone-900 text-xs sm:text-sm">
                           Final Total Payable Amount
                         </span>
-                        <span className="font-display font-bold text-teal-900 text-xl tabular-nums">
+                        <span className="font-display font-bold text-[#0F5C4D] text-base sm:text-lg tabular-nums">
                           {formatINR(priceBreakdown.finalTotal)}
                         </span>
                       </div>
@@ -824,13 +905,13 @@ export function BookingModal({
                   </section>
 
                   {/* Section 4: Payment Method Selection */}
-                  <section className="pt-4 border-t border-stone-200 space-y-3">
-                    <h3 className="font-display text-sm font-semibold text-stone-900 uppercase tracking-wider">
+                  <section className="pt-3 border-t border-stone-200 space-y-2.5">
+                    <h3 className="font-display text-[11px] font-bold text-[#0F5C4D] uppercase tracking-wider">
                       Payment Method
                     </h3>
 
                     <label
-                      className={`flex items-start gap-3 p-4 rounded-2xl border cursor-pointer transition ${
+                      className={`flex items-start gap-2.5 p-3 rounded-2xl border cursor-pointer transition ${
                         paymentMethod === 'UPI'
                           ? 'border-teal-800 bg-teal-50/40'
                           : 'border-stone-300 bg-white'
@@ -842,92 +923,109 @@ export function BookingModal({
                         value="UPI"
                         checked={paymentMethod === 'UPI'}
                         onChange={() => setPaymentMethod('UPI')}
-                        className="mt-1 text-teal-800 focus:ring-teal-700"
+                        className="mt-0.5 text-teal-800 focus:ring-teal-700"
                       />
                       <div className="flex-1">
-                        <div className="flex items-center gap-2 font-semibold text-sm text-stone-900">
-                          <Smartphone className="w-4 h-4 text-teal-800" aria-hidden="true" />
+                        <div className="flex items-center gap-1.5 font-semibold text-xs sm:text-[13px] text-stone-900">
+                          <Smartphone className="w-3.5 h-3.5 text-[#0F5C4D]" aria-hidden="true" />
                           <span>UPI Payment</span>
                         </div>
                         <UpiAppsGrid />
                       </div>
                     </label>
                     {errors.paymentMethod && (
-                      <p className="text-xs text-red-600">{errors.paymentMethod}</p>
+                      <p className="text-[11px] text-red-600">{errors.paymentMethod}</p>
                     )}
 
-                    {/* Important Booking Warning */}
+                    {/* Important Booking Notice */}
                     <div
                       role="alert"
-                      className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 flex items-start gap-2.5 text-amber-950"
+                      className="rounded-2xl border border-amber-200/90 border-l-[3.5px] border-l-amber-500 bg-gradient-to-br from-amber-50/90 via-amber-50/50 to-white p-3 shadow-2xs"
                     >
-                      <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
-                      <p className="text-xs font-medium leading-relaxed">{BOOKING_WARNING_TEXT}</p>
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-7 h-7 rounded-lg bg-amber-100/90 border border-amber-200/80 flex items-center justify-center shrink-0 mt-0.5">
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
+                        </div>
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="font-display text-[11.5px] font-bold text-amber-950 tracking-tight">
+                            Important Booking Notice
+                          </div>
+                          <p className="text-[11px] font-medium text-amber-900/90 leading-relaxed">
+                            {BOOKING_WARNING_TEXT}
+                          </p>
+                        </div>
+                      </div>
                     </div>
                   </section>
                 </form>
               ) : (
-                /* Step 2: Final Warning & Click-to-Chat WhatsApp Submission */
+                /* Step 2: Final Notice & Click-to-Chat WhatsApp Submission */
                 submittedPayload && (
                   <div className="space-y-5">
                     <div
                       role="alert"
-                      className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex items-start gap-3 text-amber-950"
+                      className="rounded-2xl border border-amber-200/90 border-l-[3.5px] border-l-amber-500 bg-gradient-to-br from-amber-50/90 via-amber-50/50 to-white p-4 shadow-2xs"
                     >
-                      <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
-                      <div className="space-y-1">
-                        <div className="text-xs font-bold uppercase tracking-wider text-amber-900">
-                          Final Booking Notice
+                      <div className="flex items-start gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-amber-100/90 border border-amber-200/80 flex items-center justify-center shrink-0 mt-0.5">
+                          <AlertTriangle className="w-4 h-4 text-amber-700" aria-hidden="true" />
                         </div>
-                        <p className="text-sm font-semibold leading-relaxed">{BOOKING_WARNING_TEXT}</p>
+                        <div className="space-y-1 min-w-0">
+                          <div className="font-display text-xs font-bold text-amber-950 tracking-tight">
+                            Important Booking Notice
+                          </div>
+                          <p className="text-[13px] font-medium text-amber-900/90 leading-relaxed">
+                            {BOOKING_WARNING_TEXT}
+                          </p>
+                        </div>
                       </div>
                     </div>
 
                     <div className="rounded-2xl border border-stone-200 bg-stone-50 p-4 space-y-3">
                       <div className="flex items-center justify-between border-b border-stone-200 pb-2.5">
-                        <span className="text-xs font-medium text-stone-500">Request Summary</span>
-                        <span className="font-mono text-xs font-semibold text-teal-800">
+                        <span className="text-xs font-semibold text-[#0F5C4D]">Request Summary</span>
+                        <span className="font-mono text-xs font-semibold text-[#0F5C4D]">
                           {submittedPayload.referenceId}
                         </span>
                       </div>
 
                       <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-xs">
                         <div>
-                          <span className="text-stone-500 block">Guest Name</span>
+                          <span className="text-stone-600 block">Guest Name</span>
                           <span className="font-semibold text-stone-900">{submittedPayload.guestName}</span>
                         </div>
                         <div>
-                          <span className="text-stone-500 block">Room Category</span>
+                          <span className="text-stone-600 block">Room Category</span>
                           <span className="font-semibold text-stone-900">
                             {submittedPayload.roomCode} – {submittedPayload.roomName}
                           </span>
                         </div>
                         <div>
-                          <span className="text-stone-500 block">Check-in / Check-out</span>
+                          <span className="text-stone-600 block">Check-in / Check-out</span>
                           <span className="font-semibold text-stone-900 tabular-nums">
                             {submittedPayload.checkIn} → {submittedPayload.checkOut} ({submittedPayload.nights}N)
                           </span>
                         </div>
                         <div>
-                          <span className="text-stone-500 block">Rooms & Guests</span>
+                          <span className="text-stone-600 block">Rooms & Guests</span>
                           <span className="font-semibold text-stone-900 tabular-nums">
                             {submittedPayload.numberOfRooms} Room(s) · {submittedPayload.adults}A,{' '}
                             {submittedPayload.children}C
                           </span>
                         </div>
                         <div>
-                          <span className="text-stone-500 block">Meal Plan</span>
+                          <span className="text-stone-600 block">Meal Plan</span>
                           <span className="font-semibold text-stone-900">{submittedPayload.mealPlan}</span>
                         </div>
                         <div>
-                          <span className="text-stone-500 block">Total Payable (incl. Taxes)</span>
-                          <span className="font-bold text-teal-900 text-sm tabular-nums">
+                          <span className="text-stone-600 block">Total Payable (incl. Taxes)</span>
+                          <span className="font-bold text-[#0F5C4D] text-sm tabular-nums">
                             {formatINR(submittedPayload.priceBreakdown.finalTotal)}
                           </span>
                         </div>
                         {submittedPayload.extraOptions.length > 0 && (
                           <div className="col-span-2">
-                            <span className="text-stone-500 block">Selected Extra Options</span>
+                            <span className="text-stone-600 block">Selected Extra Options</span>
                             <span className="font-semibold text-stone-900">
                               {submittedPayload.extraOptions
                                 .map((e) => `${e.label}${e.quantity > 1 ? ` × ${e.quantity}` : ''}`)
@@ -938,9 +1036,9 @@ export function BookingModal({
                       </div>
                     </div>
 
-                    <div className="rounded-2xl border border-stone-200 p-4 space-y-2.5 text-xs text-stone-600">
+                    <div className="rounded-2xl border border-stone-200 p-4 space-y-2.5 text-xs text-stone-700">
                       <div className="font-semibold text-stone-900 text-sm flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-teal-800" aria-hidden="true" />
+                        <CheckCircle2 className="w-4 h-4 text-[#0F5C4D]" aria-hidden="true" />
                         <span>Next Steps via WhatsApp ({branch.whatsappDisplay})</span>
                       </div>
                       <ol className="list-decimal list-inside space-y-1.5 leading-relaxed">
@@ -956,59 +1054,61 @@ export function BookingModal({
             </div>
 
             {/* Sticky Modal Footer */}
-            <div className="px-5 sm:px-7 py-4 border-t border-stone-200 bg-white shrink-0">
+            <div className="px-4 sm:px-7 py-3 sm:py-4 border-t border-stone-200 bg-white shrink-0">
               {step === 'form' ? (
-                <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="text-[11px] font-medium text-stone-500">Total Payable</div>
-                    <div className="font-display text-lg sm:text-xl font-bold text-stone-900 tabular-nums">
+                    <div className="text-[10.5px] sm:text-[11px] font-medium text-stone-600">Total Payable</div>
+                    <div className="font-display text-base sm:text-xl font-bold text-[#0F5C4D] tabular-nums">
                       {formatINR(priceBreakdown.finalTotal)}
                     </div>
                   </div>
                   <button
                     type="submit"
                     form="booking-request-form"
-                    className="min-h-[48px] px-5 sm:px-7 rounded-2xl bg-[#0F5C4D] hover:bg-[#0B473B] active:scale-[0.98] text-white font-semibold text-sm tracking-wide shadow-sm transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
+                    className="min-h-[44px] sm:min-h-[48px] px-4 sm:px-6 rounded-xl sm:rounded-2xl bg-[#0F5C4D] hover:bg-[#0B473B] active:scale-[0.98] text-white font-semibold text-xs sm:text-sm tracking-wide shadow-sm transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
                   >
-                    SUBMIT BOOKING REQUEST
+                    Submit Booking Request
                   </button>
                 </div>
               ) : (
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setStep('form')}
-                    className="min-h-[46px] px-4 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-50 font-semibold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    Edit
-                  </button>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2.5">
+                  <div className="grid grid-cols-2 sm:flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setStep('form')}
+                      className="min-h-[42px] sm:min-h-[46px] px-3.5 sm:px-4 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-50 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                      Edit
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={handleCopyMessage}
-                    className="min-h-[46px] px-4 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-50 font-semibold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    {copiedMessage ? (
-                      <>
-                        <Check className="w-4 h-4 text-teal-800" />
-                        Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4" />
-                        Copy Details
-                      </>
-                    )}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleCopyMessage}
+                      className="min-h-[42px] sm:min-h-[46px] px-3.5 sm:px-4 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-50 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedMessage ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-teal-800" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                          Copy Details
+                        </>
+                      )}
+                    </button>
+                  </div>
 
                   <a
                     href={whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex-1 min-h-[48px] px-5 rounded-2xl bg-[#0F5C4D] hover:bg-[#0B473B] active:scale-[0.98] text-white font-semibold text-sm tracking-wide flex items-center justify-center gap-2 shadow-sm transition-all whitespace-nowrap"
+                    className="flex-1 min-h-[44px] sm:min-h-[48px] px-4 sm:px-5 rounded-xl sm:rounded-2xl bg-[#0F5C4D] hover:bg-[#0B473B] active:scale-[0.98] text-white font-semibold text-xs sm:text-sm tracking-wide flex items-center justify-center gap-2 shadow-sm transition-all whitespace-nowrap"
                   >
-                    <span>CONTINUE TO WHATSAPP</span>
+                    <span>Continue to WhatsApp</span>
                     <ExternalLink className="w-4 h-4" aria-hidden="true" />
                   </a>
                 </div>

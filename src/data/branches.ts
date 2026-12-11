@@ -15,7 +15,6 @@ export const BRANCH_2_EXTRA_OPTIONS: ExtraOptionConfig[] = [
     pricingType: 'per_night',
     unitLabel: '+₹1,000 / person / night',
   },
-  ...EXTRA_OPTIONS.filter((opt) => opt.id !== 'extra_bed'),
 ];
 
 export const BRANCH_2_ROOMS: RoomCategory[] = [

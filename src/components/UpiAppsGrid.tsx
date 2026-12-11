@@ -102,7 +102,7 @@ export function UpiAppsGrid() {
       {UPI_APP_OPTIONS.map((app) => (
         <span
           key={app.id}
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-600 leading-tight"
+          className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-700 leading-tight"
         >
           <UpiAppLogo id={app.id} />
           <span>{app.name}</span>

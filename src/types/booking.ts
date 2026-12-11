@@ -62,12 +62,7 @@ export interface MealPlanOption {
   description: string;
 }
 
-export type ExtraOptionId =
-  | 'extra_bed'
-  | 'early_checkin'
-  | 'late_checkout'
-  | 'pickup_drop'
-  | 'bonfire_dinner';
+export type ExtraOptionId = 'extra_bed';
 
 export interface ExtraOptionConfig {
   id: ExtraOptionId;
