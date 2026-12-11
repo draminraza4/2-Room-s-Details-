@@ -1,0 +1,6 @@
+{
+  "name": "Room Booking & Reservation Portal",
+  "description": "Mobile-app-style room booking interface with photo galleries, real-time availability, automatic tariff calculation, UPI WhatsApp booking requests, and admin verification.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
