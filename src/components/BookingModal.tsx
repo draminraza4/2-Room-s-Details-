@@ -320,31 +320,42 @@ export function BookingModal({
             </div>
 
             {/* Sticky Modal Header */}
-            <div className="px-4 sm:px-7 py-3 sm:py-4 border-b border-stone-200 flex items-center justify-between gap-3 shrink-0 bg-white">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-stone-600">
+            <div className="px-4 sm:px-7 py-3 sm:py-4 border-b border-stone-200 shrink-0 bg-white space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-stone-600 min-w-0">
                   <span className="font-mono font-semibold text-[#0F5C4D]">{activeRoom.code}</span>
                   <span aria-hidden="true">·</span>
                   <span className="truncate">
                     {step === 'form' ? 'Booking Request Form' : 'Final Step — Send via WhatsApp'}
                   </span>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close booking popup"
+                  className="w-8 h-8 sm:w-9 sm:h-9 -mr-1 rounded-full flex items-center justify-center text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+                >
+                  <X className="w-4 h-4 sm:w-5 sm:h-5" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
                 <h2
                   id="booking-modal-title"
-                  className="font-display text-base sm:text-xl font-bold text-stone-900 truncate"
+                  className="font-display text-base sm:text-xl font-bold text-stone-900 truncate min-w-0"
                 >
                   {activeRoom.code} – {activeRoom.name}
                 </h2>
-              </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close booking popup"
-                className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] -mr-1.5 sm:-mr-2 rounded-full flex items-center justify-center text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
-              >
-                <X className="w-5 h-5" />
-              </button>
+                <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-red-600 shrink-0 animate-pulse">
+                  <span className="relative flex h-2 w-2" aria-hidden="true">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-85" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600" />
+                  </span>
+                  <span>Live Room Reservation</span>
+                </span>
+              </div>
             </div>
 
             {/* Scrollable Body */}

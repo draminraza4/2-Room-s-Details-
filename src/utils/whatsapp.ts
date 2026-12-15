@@ -3,9 +3,10 @@ import { BookingSubmissionPayload } from '../types/booking';
 
 export function buildCustomerBookingMessage(booking: BookingSubmissionPayload): string {
   const pb = booking.priceBreakdown;
+  const reservationBranchTag = booking.branchId === 'b2' ? 'RR. 2' : 'RR. 1';
   const lines: string[] = [
     '*NEW ROOM BOOKING REQUEST*',
-    `Location: *${booking.branchLabel}*`,
+    `*${reservationBranchTag}*`,
     `Request Reference: *${booking.referenceId}*`,
     'Status: *NOT CONFIRMED (Pending Payment Verification)*',
     '',
