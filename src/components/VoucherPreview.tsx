@@ -110,8 +110,6 @@ export function VoucherPreview({ reservation, isDraftPreview = false }: VoucherP
           <p className="text-xs text-stone-500">
             {isDraftPreview
               ? 'Live draft preview · Confirm booking to generate an official Booking ID'
-              : reservation.isDemo
-              ? 'Sample preview voucher · Not a live reservation'
               : 'Ready to download, print, or send on WhatsApp'}
           </p>
         </div>
@@ -184,7 +182,7 @@ export function VoucherPreview({ reservation, isDraftPreview = false }: VoucherP
               {reservation.status}
             </span>
             <span className="text-[11px] text-teal-100/90 font-mono tabular-nums">
-              {reservation.isDemo ? 'Sample Preview' : 'Voucher Copy'}
+              Official Voucher
             </span>
           </div>
         </div>

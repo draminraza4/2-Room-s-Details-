@@ -1133,7 +1133,7 @@ export function ManualReservationHome() {
                 Recent Bookings (Latest 3)
               </h2>
               <p className="text-xs text-stone-500 mt-0.5">
-                Showing only the 3 most recent bookings. Demo entries are labeled Demo.
+                Showing the 3 most recent bookings.
               </p>
             </div>
           </div>
@@ -1171,7 +1171,6 @@ export function ManualReservationHome() {
                         </div>
                         <div className="text-[11px] text-stone-500 mt-0.5 tabular-nums">
                           {formatReadableDate(booking.bookingDate)}
-                          {booking.isDemo ? ' · Demo' : ''}
                         </div>
                       </td>
                       <td className="py-3 px-3.5 align-top">
@@ -1261,7 +1260,6 @@ export function ManualReservationHome() {
                   <div>
                     <div className="font-mono text-xs font-semibold text-stone-900 tabular-nums">
                       {booking.bookingId}
-                      {booking.isDemo ? ' · Demo' : ''}
                     </div>
                     <h3 className="font-display text-base font-bold text-stone-900 mt-0.5">
                       {booking.customerName}
