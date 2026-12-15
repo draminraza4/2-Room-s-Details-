@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { BookingModal } from './components/BookingModal';
+import { ManualReservationHome } from './components/ManualReservationHome';
 import { RoomCard } from './components/RoomCard';
-import { BRANCHES, detectBranchRoute, getBranchDirectUrl } from './data/branches';
+import { BRANCHES, detectBranchRoute } from './data/branches';
 import { BranchId, RoomCategory } from './types/booking';
 
 export default function App() {
@@ -24,35 +25,16 @@ export default function App() {
     };
   }, []);
 
-  const activeBranch = BRANCHES[route.branchId];
+  // "/" = Manual Hotel Reservation & Booking Confirmation Home Page
+  if (!route.isDirectUrl) {
+    return <ManualReservationHome />;
+  }
 
-  const handleOpenBranchUrl = (target: BranchId) => {
-    window.location.assign(getBranchDirectUrl(target));
-  };
+  // "/b1/" and "/b2/" = Existing Room Cards & Booking Modal (unchanged)
+  const activeBranch = BRANCHES[route.branchId];
 
   return (
     <main className="min-h-screen bg-[#F6F5F2] py-5 px-4 sm:py-8 sm:px-6 lg:px-8">
-      {!route.isDirectUrl && (
-        <div className="max-w-7xl mx-auto mb-5 sm:mb-6 flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => handleOpenBranchUrl('b1')}
-            aria-pressed={true}
-            className="min-h-[44px] px-6 rounded-2xl bg-[#0F5C4D] hover:bg-[#0B473B] active:scale-[0.98] text-white font-semibold text-sm tracking-wide shadow-sm shadow-teal-950/15 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
-          >
-            B1
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenBranchUrl('b2')}
-            aria-pressed={false}
-            className="min-h-[44px] px-6 rounded-2xl bg-white hover:bg-stone-100 active:scale-[0.98] text-stone-700 border border-stone-200/90 font-semibold text-sm tracking-wide shadow-[0_4px_14px_rgba(28,25,23,0.04)] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
-          >
-            B2
-          </button>
-        </div>
-      )}
-
       <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 items-stretch">
         {activeBranch.rooms.map((room) => (
           <RoomCard key={`${activeBranch.id}-${room.code}`} room={room} onBookNow={setSelectedRoom} />
@@ -67,3 +49,4 @@ export default function App() {
     </main>
   );
 }
+
