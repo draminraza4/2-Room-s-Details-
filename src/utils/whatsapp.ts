@@ -3,7 +3,7 @@ import { BookingSubmissionPayload } from '../types/booking';
 
 export function buildCustomerBookingMessage(booking: BookingSubmissionPayload): string {
   const pb = booking.priceBreakdown;
-  const reservationBranchTag = booking.branchId === 'b2' ? 'RR. 2' : 'RR. 1';
+  const reservationBranchTag = booking.branchId === 'b2' ? 'RR. B2' : 'RR. B1';
   const lines: string[] = [
     '*NEW ROOM BOOKING REQUEST*',
     `*${reservationBranchTag}*`,
