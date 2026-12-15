@@ -8,8 +8,8 @@ import {
   SelectedExtraSummary,
 } from '../types/booking';
 
-export const WHATSAPP_RESERVATION_NUMBER = '919762896575';
-export const WHATSAPP_RESERVATION_DISPLAY = '+91 9762896575';
+export const WHATSAPP_RESERVATION_NUMBER = '918757307968';
+export const WHATSAPP_RESERVATION_DISPLAY = '+91 8757307968';
 
 export const BOOKING_WARNING_TEXT =
   'Booking is not confirmed without advance payment. Booking will only be confirmed after payment verification by Reservation.';
