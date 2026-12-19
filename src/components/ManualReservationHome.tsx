@@ -1,14 +1,25 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   Building2,
+  Calendar,
   CheckCircle2,
+  ChevronRight,
+  Clock,
   Download,
   ExternalLink,
   Eye,
   FileText,
   Hotel,
   IndianRupee,
+  MessageCircle,
+  Minus,
+  Plus,
+  PlusCircle,
+  ReceiptText,
   RotateCcw,
+  ShieldCheck,
   User,
   X,
 } from 'lucide-react';
@@ -34,6 +45,9 @@ import {
 import { downloadVoucherPdf } from '../utils/voucherPdf';
 import { VoucherPreview } from './VoucherPreview';
 
+type MobileTab = 'book' | 'voucher' | 'recent' | 'rooms';
+type FormStep = 'guest' | 'hotel' | 'room' | 'payment';
+
 interface FormErrors {
   customerName?: string;
   mobileNumber?: string;
@@ -43,10 +57,17 @@ interface FormErrors {
   checkOutDate?: string;
 }
 
-const inputBaseClass =
-  'w-full min-h-[42px] px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-[#0F5C4D] transition-colors';
+const FORM_STEPS: { id: FormStep; label: string; shortLabel: string }[] = [
+  { id: 'guest', label: 'Guest', shortLabel: 'Guest' },
+  { id: 'hotel', label: 'Hotel', shortLabel: 'Hotel' },
+  { id: 'room', label: 'Room & Stay', shortLabel: 'Room' },
+  { id: 'payment', label: 'Payment', shortLabel: 'Pay' },
+];
 
-const labelBaseClass = 'block text-xs font-semibold text-stone-700 mb-1';
+const inputBaseClass =
+  'w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-stone-50/70 lg:bg-white border border-stone-200 text-[15px] lg:text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-[#0F5C4D] transition-colors';
+
+const labelBaseClass = 'block text-xs font-semibold text-stone-700 mb-1.5';
 
 function recalculateAmounts(
   next: ManualReservationFormState,
@@ -79,7 +100,7 @@ function recalculateAmounts(
   };
 }
 
-function getStatusPillStyle(status: ManualReservationStatus): string {
+function getStatusClasses(status: ManualReservationStatus): string {
   if (status === 'Confirmed') {
     return 'bg-emerald-50 text-emerald-800 border-emerald-200';
   }
@@ -89,7 +110,61 @@ function getStatusPillStyle(status: ManualReservationStatus): string {
   return 'bg-red-50 text-red-800 border-red-200';
 }
 
+interface StepperControlProps {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (nextValue: number) => void;
+}
+
+function StepperControl({ id, label, value, min, max, onChange }: StepperControlProps) {
+  return (
+    <div>
+      <label htmlFor={id} className={labelBaseClass}>
+        {label}
+      </label>
+      <div className="flex items-center justify-between h-[46px] rounded-xl border border-stone-200 bg-stone-50/70 lg:bg-white overflow-hidden">
+        <button
+          type="button"
+          onClick={() => onChange(Math.max(min, value - 1))}
+          disabled={value <= min}
+          aria-label={`Decrease ${label}`}
+          className="h-full w-11 min-w-[44px] flex items-center justify-center text-stone-700 hover:bg-stone-100 active:bg-stone-200 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+        >
+          <Minus className="w-4 h-4" aria-hidden="true" />
+        </button>
+        <input
+          id={id}
+          type="number"
+          min={min}
+          max={max}
+          value={value}
+          onChange={(e) => {
+            const parsed = Number(e.target.value);
+            if (!Number.isNaN(parsed)) {
+              onChange(Math.min(max, Math.max(min, parsed)));
+            }
+          }}
+          className="w-full min-w-0 text-center bg-transparent font-mono text-sm font-bold text-stone-900 tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+        />
+        <button
+          type="button"
+          onClick={() => onChange(Math.min(max, value + 1))}
+          disabled={value >= max}
+          aria-label={`Increase ${label}`}
+          className="h-full w-11 min-w-[44px] flex items-center justify-center text-stone-700 hover:bg-stone-100 active:bg-stone-200 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+        >
+          <Plus className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function ManualReservationHome() {
+  // In-memory state only — no booking data is saved to any server or browser storage.
   const [bookings, setBookings] = useState<ManualReservation[]>(() => createDemoReservations());
   const [form, setForm] = useState<ManualReservationFormState>(() => createInitialFormState());
   const [errors, setErrors] = useState<FormErrors>({});
@@ -98,6 +173,10 @@ export function ManualReservationHome() {
   );
   const [previewDraftMode, setPreviewDraftMode] = useState(false);
   const [justConfirmedId, setJustConfirmedId] = useState<string | null>(null);
+
+  // Mobile-app navigation state
+  const [mobileTab, setMobileTab] = useState<MobileTab>('book');
+  const [mobileStep, setMobileStep] = useState<FormStep>('guest');
 
   const formRef = useRef<HTMLFormElement | null>(null);
   const customerNameRef = useRef<HTMLInputElement | null>(null);
@@ -108,7 +187,6 @@ export function ManualReservationHome() {
   // Show only the latest 3 bookings
   const latestBookings = useMemo(() => bookings.slice(0, 3), [bookings]);
 
-  // Active Voucher Preview (either live draft or selected saved booking)
   const draftReservation: ManualReservation = useMemo(
     () => ({
       bookingId: 'DRAFT-PREVIEW',
@@ -149,18 +227,34 @@ export function ManualReservationHome() {
   );
 
   const selectedBooking = useMemo(() => {
-    return bookings.find((b) => b.bookingId === selectedBookingId) || bookings[0] || draftReservation;
+    return (
+      bookings.find((b) => b.bookingId === selectedBookingId) || bookings[0] || draftReservation
+    );
   }, [bookings, selectedBookingId, draftReservation]);
 
   const activeVoucher = previewDraftMode ? draftReservation : selectedBooking;
+  const activeStepIndex = FORM_STEPS.findIndex((s) => s.id === mobileStep);
+
+  const stepHasError = (step: FormStep): boolean => {
+    if (step === 'guest') return Boolean(errors.customerName || errors.mobileNumber);
+    if (step === 'hotel') return Boolean(errors.hotelName);
+    if (step === 'room')
+      return Boolean(errors.roomCategory || errors.checkInDate || errors.checkOutDate);
+    return false;
+  };
 
   const handleOpenBranchUrl = (target: BranchId) => {
     window.location.assign(getBranchDirectUrl(target));
   };
 
-  const scrollToForm = () => {
+  const scrollToTopSmooth = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openBookingTab = () => {
+    setMobileTab('book');
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    window.setTimeout(() => customerNameRef.current?.focus(), 250);
+    window.setTimeout(() => customerNameRef.current?.focus(), 200);
   };
 
   const handleApplyHotelPreset = (presetId: string) => {
@@ -208,7 +302,7 @@ export function ManualReservationHome() {
       | 'extraCharges'
       | 'discount'
       | 'advancePaid',
-    raw: string
+    raw: string | number
   ) => {
     const num = raw === '' ? 0 : Number(raw);
     if (Number.isNaN(num)) return;
@@ -225,6 +319,42 @@ export function ManualReservationHome() {
     setForm(createInitialFormState());
     setErrors({});
     setJustConfirmedId(null);
+    setMobileStep('guest');
+  };
+
+  const handleOpenVoucherFor = (bookingId: string) => {
+    setSelectedBookingId(bookingId);
+    setPreviewDraftMode(false);
+    setMobileTab('voucher');
+    if (window.innerWidth < 1024) {
+      scrollToTopSmooth();
+    } else {
+      voucherRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
+
+  const handlePreviewDraftVoucher = () => {
+    setPreviewDraftMode(true);
+    setMobileTab('voucher');
+    if (window.innerWidth < 1024) {
+      scrollToTopSmooth();
+    } else {
+      voucherRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
+
+  const handleStepNext = () => {
+    if (activeStepIndex < FORM_STEPS.length - 1) {
+      setMobileStep(FORM_STEPS[activeStepIndex + 1].id);
+      scrollToTopSmooth();
+    }
+  };
+
+  const handleStepBack = () => {
+    if (activeStepIndex > 0) {
+      setMobileStep(FORM_STEPS[activeStepIndex - 1].id);
+      scrollToTopSmooth();
+    }
   };
 
   const handleConfirmBooking = (e: React.FormEvent) => {
@@ -253,6 +383,17 @@ export function ManualReservationHome() {
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
+      setMobileTab('book');
+      if (nextErrors.customerName || nextErrors.mobileNumber) {
+        setMobileStep('guest');
+      } else if (nextErrors.hotelName) {
+        setMobileStep('hotel');
+      } else {
+        setMobileStep('room');
+      }
+      if (window.innerWidth < 1024) {
+        scrollToTopSmooth();
+      }
       return;
     }
 
@@ -301,18 +442,105 @@ export function ManualReservationHome() {
     setPreviewDraftMode(false);
     setJustConfirmedId(bookingId);
     setErrors({});
+    setMobileTab('voucher');
 
     window.setTimeout(() => {
-      voucherRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, 100);
+      if (window.innerWidth < 1024) {
+        scrollToTopSmooth();
+      } else {
+        voucherRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }, 80);
   };
 
+  const mobileTabHeading =
+    mobileTab === 'book'
+      ? 'New Reservation'
+      : mobileTab === 'voucher'
+      ? 'Booking Voucher'
+      : mobileTab === 'recent'
+      ? 'Recent Bookings'
+      : 'Room Catalogues';
+
   return (
-    <div className="min-h-screen bg-[#F6F5F2] text-stone-900">
-      {/* Top Bar Contract (3 zones, single row, non-sticky for clean mobile budget) */}
-      <header className="no-print bg-white border-b border-stone-200">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
+    <div className="min-h-screen bg-[#F6F5F2] text-stone-900 pb-24 lg:pb-12">
+      {/* MOBILE APP HEADER (Non-sticky to preserve mobile sticky viewport budget) */}
+      <header className="no-print lg:hidden bg-[#0F5C4D] text-white rounded-b-[28px] px-4 pt-5 pb-5 shadow-sm">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[11px] font-medium text-teal-100/90">
+              Reservation Desk
+            </div>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-white truncate">
+              {mobileTabHeading}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {mobileTab === 'book' && (
+              <button
+                type="button"
+                onClick={handleResetForm}
+                aria-label="Reset booking form"
+                className="min-h-[44px] min-w-[44px] rounded-2xl bg-white/12 hover:bg-white/20 active:scale-[0.96] flex items-center justify-center text-white transition-all cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
+            {mobileTab !== 'rooms' && (
+              <button
+                type="button"
+                onClick={() => setMobileTab('rooms')}
+                className="min-h-[44px] px-3.5 rounded-2xl bg-white/12 hover:bg-white/20 active:scale-[0.96] text-xs font-semibold text-white inline-flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer"
+              >
+                <Building2 className="w-4 h-4" aria-hidden="true" />
+                <span>B1/B2</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Live App Balance Strip when creating a booking */}
+        {mobileTab === 'book' && (
+          <div className="mt-4 pt-3.5 border-t border-white/15 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] text-teal-100/85">
+                Total {formatCurrencyINR(form.totalBookingAmount)} · {form.totalNights}N ·{' '}
+                {form.numberOfRooms} Rm
+              </div>
+              <div className="text-xs font-medium text-white/95 mt-0.5">
+                Balance Due at Check-in
+              </div>
+            </div>
+            <div className="font-mono text-xl font-bold text-white tabular-nums">
+              {formatCurrencyINR(form.balanceDue)}
+            </div>
+          </div>
+        )}
+
+        {mobileTab === 'voucher' && (
+          <div className="mt-3 pt-3 border-t border-white/15 flex items-center justify-between gap-2 text-xs text-teal-100">
+            <span className="font-mono tabular-nums truncate">{activeVoucher.bookingId}</span>
+            <span>{activeVoucher.status}</span>
+          </div>
+        )}
+
+        {mobileTab === 'recent' && (
+          <div className="mt-3 pt-3 border-t border-white/15 text-xs text-teal-100">
+            Latest {latestBookings.length} bookings in current session
+          </div>
+        )}
+
+        {mobileTab === 'rooms' && (
+          <div className="mt-3 pt-3 border-t border-white/15 text-xs text-teal-100">
+            Open existing B1 or B2 room cards & WhatsApp booking
+          </div>
+        )}
+      </header>
+
+      {/* DESKTOP TOP BAR CONTRACT (3 zones, single row, exact clean structure) */}
+      <header className="no-print hidden lg:block bg-white border-b border-stone-200">
+        <div className="max-w-[1440px] mx-auto px-8 h-16 flex items-center justify-between gap-8">
           <a
             href="./"
             className="font-display text-lg font-bold tracking-tight text-stone-900 whitespace-nowrap shrink-0"
@@ -320,10 +548,9 @@ export function ManualReservationHome() {
             Reservation Desk
           </a>
 
-          {/* Zone 2: Clean Single-line Nav Links */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-stone-600"
+            className="flex items-center gap-6 text-sm font-medium text-stone-600"
           >
             <a
               href="#new-booking-section"
@@ -361,70 +588,39 @@ export function ManualReservationHome() {
             </button>
           </nav>
 
-          {/* Zone 3: 1 Primary Action */}
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
-              onClick={scrollToForm}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F5C4D] hover:bg-[#0B473B] active:scale-[0.98] text-white text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
+              onClick={openBookingTab}
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F5C4D] hover:bg-[#0B473B] active:scale-[0.98] text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
             >
               New Booking
             </button>
           </div>
         </div>
-
-        {/* Mobile Quick Route Strip (for /b1/ and /b2/ + section jumps on small screens) */}
-        <div className="md:hidden border-t border-stone-100 px-4 py-2 flex items-center gap-2 overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => handleOpenBranchUrl('b1')}
-            className="min-h-[36px] px-3 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            B1 Room Cards
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenBranchUrl('b2')}
-            className="min-h-[36px] px-3 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            B2 Room Cards
-          </button>
-          <a
-            href="#voucher-preview-section"
-            className="min-h-[36px] px-3 rounded-lg border border-stone-200 text-stone-700 text-xs font-medium inline-flex items-center whitespace-nowrap shrink-0"
-          >
-            Voucher
-          </a>
-          <a
-            href="#booking-history-section"
-            className="min-h-[36px] px-3 rounded-lg border border-stone-200 text-stone-700 text-xs font-medium inline-flex items-center whitespace-nowrap shrink-0"
-          >
-            Latest 3 ({latestBookings.length})
-          </a>
-        </div>
       </header>
 
-      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
-        {/* Page Heading + Branch Quick Access Strip */}
-        <section className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 lg:pt-8 space-y-5 lg:space-y-8">
+        {/* DESKTOP INTRO STRIP */}
+        <section className="no-print hidden lg:flex items-end justify-between gap-4">
           <div className="max-w-2xl">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+            <div className="flex items-center gap-2 text-xs text-stone-500">
               <span>Manual Hotel Reservation & Confirmation System</span>
               <span aria-hidden="true">·</span>
-              <span>Instant PDF Voucher</span>
+              <span>Instant PDF Slip</span>
               <span aria-hidden="true">·</span>
-              <span>UI Preview Mode (Local Session)</span>
+              <span>No Data Saved</span>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-stone-900 tracking-tight mt-1 text-balance">
+            <h1 className="font-display text-3xl font-bold text-stone-900 tracking-tight mt-1 text-balance">
               Manual Booking Desk & Confirmation Vouchers
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => handleOpenBranchUrl('b1')}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
               <span>Open B1 Room Cards</span>
               <ExternalLink className="w-3.5 h-3.5 text-stone-500" aria-hidden="true" />
@@ -432,7 +628,7 @@ export function ManualReservationHome() {
             <button
               type="button"
               onClick={() => handleOpenBranchUrl('b2')}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
               <span>Open B2 Room Cards</span>
               <ExternalLink className="w-3.5 h-3.5 text-stone-500" aria-hidden="true" />
@@ -440,21 +636,23 @@ export function ManualReservationHome() {
           </div>
         </section>
 
-        {/* Confirmation Banner when a new booking is confirmed */}
+        {/* CONFIRMATION BANNER */}
         {justConfirmedId && (
           <div
             role="status"
             className="no-print bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="flex items-start gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+              <CheckCircle2
+                className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
               <div>
                 <div className="text-sm font-bold text-emerald-950">
-                  Booking Confirmed — ID: <span className="font-mono">{justConfirmedId}</span>
+                  Booking Confirmed — <span className="font-mono">{justConfirmedId}</span>
                 </div>
                 <p className="text-xs text-emerald-800 mt-0.5">
-                  Confirmation voucher and PDF are ready in the Voucher Preview panel and added to
-                  Booking History.
+                  Official voucher slip is ready to download, print, or share on WhatsApp.
                 </p>
               </div>
             </div>
@@ -466,16 +664,16 @@ export function ManualReservationHome() {
                   const found = bookings.find((b) => b.bookingId === justConfirmedId);
                   if (found) downloadVoucherPdf(found);
                 }}
-                className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="min-h-[44px] lg:min-h-[40px] px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Download Voucher PDF</span>
+                <span>Download PDF</span>
               </button>
               <button
                 type="button"
                 onClick={() => setJustConfirmedId(null)}
                 aria-label="Dismiss confirmation notice"
-                className="min-h-[40px] min-w-[40px] rounded-xl text-emerald-800 hover:bg-emerald-100 inline-flex items-center justify-center cursor-pointer"
+                className="min-h-[44px] min-w-[44px] lg:min-h-[40px] lg:min-w-[40px] rounded-xl text-emerald-800 hover:bg-emerald-100 inline-flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -483,28 +681,63 @@ export function ManualReservationHome() {
           </div>
         )}
 
-        {/* 2 & 3. Main Two-Column Workspace: Manual New Booking Form (Left) + Voucher Preview (Right) */}
+        {/* MAIN WORKSPACE */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          {/* Left Column: Manual Booking Entry Form */}
+          {/* LEFT: MANUAL BOOKING FORM (Mobile Tab: 'book' | Desktop: always visible) */}
           <section
             id="new-booking-section"
             aria-labelledby="new-booking-heading"
-            className="no-print lg:col-span-7 bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-6"
+            className={`no-print lg:col-span-7 space-y-4 ${
+              mobileTab === 'book' ? 'block' : 'hidden lg:block'
+            }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-200">
-              <div>
-                <h2
-                  id="new-booking-heading"
-                  className="font-display text-xl font-bold text-stone-900 tracking-tight"
-                >
-                  New Manual Booking Entry
-                </h2>
-                <p className="text-xs text-stone-500 mt-0.5">
-                  Enter guest, hotel, room, and payment details to generate a confirmed voucher.
-                </p>
-              </div>
+            {/* MOBILE STEP NAVIGATION BAR */}
+            <div
+              role="tablist"
+              aria-label="Booking form steps"
+              className="lg:hidden grid grid-cols-4 gap-1 p-1 rounded-2xl bg-white border border-stone-200"
+            >
+              {FORM_STEPS.map((step, idx) => {
+                const isActive = mobileStep === step.id;
+                const hasErr = stepHasError(step.id);
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setMobileStep(step.id)}
+                    className={`min-h-[44px] rounded-xl text-xs font-semibold transition-all whitespace-nowrap flex flex-col items-center justify-center cursor-pointer ${
+                      isActive
+                        ? 'bg-[#0F5C4D] text-white shadow-sm'
+                        : hasErr
+                        ? 'bg-red-50 text-red-700'
+                        : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    <span className="leading-none">
+                      {idx + 1}. {step.shortLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-              <div className="flex items-center gap-2">
+            <div className="bg-white rounded-3xl lg:rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-6">
+              {/* Desktop Card Heading */}
+              <div className="hidden lg:flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-200">
+                <div>
+                  <h2
+                    id="new-booking-heading"
+                    className="font-display text-xl font-bold text-stone-900 tracking-tight"
+                  >
+                    New Manual Booking Entry
+                  </h2>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Enter guest, hotel, room, and payment details to generate a confirmed voucher.
+                  </p>
+                </div>
+
                 <button
                   type="button"
                   onClick={handleResetForm}
@@ -514,603 +747,703 @@ export function ManualReservationHome() {
                   <span>Reset</span>
                 </button>
               </div>
-            </div>
 
-            <form ref={formRef} onSubmit={handleConfirmBooking} noValidate className="space-y-6">
-              {/* Section A: Customer Details */}
-              <div className="space-y-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
-                  <User className="w-4 h-4 text-[#0F5C4D]" aria-hidden="true" />
-                  <h3>Customer Details</h3>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label htmlFor="customer-name" className={labelBaseClass}>
-                      Customer Full Name <span className="text-red-600">*</span>
-                    </label>
-                    <input
-                      ref={customerNameRef}
-                      id="customer-name"
-                      type="text"
-                      value={form.customerName}
-                      onChange={(e) => {
-                        setForm((p) => ({ ...p, customerName: e.target.value }));
-                        setErrors((p) => ({ ...p, customerName: undefined }));
-                      }}
-                      placeholder="e.g. Aarav Kulkarni"
-                      className={inputBaseClass}
-                    />
-                    {errors.customerName && (
-                      <p className="text-[11px] text-red-600 mt-1">{errors.customerName}</p>
-                    )}
+              <form ref={formRef} onSubmit={handleConfirmBooking} noValidate className="space-y-6">
+                {/* STEP 1: CUSTOMER DETAILS */}
+                <div
+                  className={`space-y-4 ${
+                    mobileStep === 'guest' ? 'block' : 'hidden lg:block'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
+                      <User className="w-4 h-4 text-[#0F5C4D]" aria-hidden="true" />
+                      <h3>Customer Details</h3>
+                    </div>
+                    <span className="lg:hidden text-[11px] font-medium text-stone-400">
+                      Step 1 of 4
+                    </span>
                   </div>
 
-                  <div>
-                    <label htmlFor="customer-email" className={labelBaseClass}>
-                      Email Address
-                    </label>
-                    <input
-                      id="customer-email"
-                      type="email"
-                      value={form.email}
-                      onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-                      placeholder="guest@example.com"
-                      className={inputBaseClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="customer-mobile" className={labelBaseClass}>
-                      Mobile Number <span className="text-red-600">*</span>
-                    </label>
-                    <input
-                      id="customer-mobile"
-                      type="tel"
-                      value={form.mobileNumber}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setForm((p) => ({
-                          ...p,
-                          mobileNumber: val,
-                          whatsappNumber: p.sameAsMobile ? val : p.whatsappNumber,
-                        }));
-                        setErrors((p) => ({ ...p, mobileNumber: undefined }));
-                      }}
-                      placeholder="10-digit mobile number"
-                      className={`${inputBaseClass} font-mono tabular-nums`}
-                    />
-                    {errors.mobileNumber && (
-                      <p className="text-[11px] text-red-600 mt-1">{errors.mobileNumber}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label htmlFor="customer-whatsapp" className="text-xs font-semibold text-stone-700">
-                        WhatsApp Number
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="customer-name" className={labelBaseClass}>
+                        Customer Full Name <span className="text-red-600">*</span>
                       </label>
-                      <label className="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={form.sameAsMobile}
-                          onChange={(e) =>
+                      <input
+                        ref={customerNameRef}
+                        id="customer-name"
+                        type="text"
+                        autoComplete="name"
+                        value={form.customerName}
+                        onChange={(e) => {
+                          setForm((p) => ({ ...p, customerName: e.target.value }));
+                          setErrors((p) => ({ ...p, customerName: undefined }));
+                        }}
+                        placeholder="e.g. Aarav Kulkarni"
+                        className={inputBaseClass}
+                      />
+                      {errors.customerName && (
+                        <p className="text-xs text-red-600 mt-1">{errors.customerName}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label htmlFor="customer-mobile" className={labelBaseClass}>
+                        Mobile Number <span className="text-red-600">*</span>
+                      </label>
+                      <input
+                        id="customer-mobile"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        value={form.mobileNumber}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setForm((p) => ({
+                            ...p,
+                            mobileNumber: val,
+                            whatsappNumber: p.sameAsMobile ? val : p.whatsappNumber,
+                          }));
+                          setErrors((p) => ({ ...p, mobileNumber: undefined }));
+                        }}
+                        placeholder="10-digit mobile number"
+                        className={`${inputBaseClass} font-mono tabular-nums`}
+                      />
+                      {errors.mobileNumber && (
+                        <p className="text-xs text-red-600 mt-1">{errors.mobileNumber}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label
+                          htmlFor="customer-whatsapp"
+                          className="text-xs font-semibold text-stone-700"
+                        >
+                          WhatsApp Number
+                        </label>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={form.sameAsMobile}
+                          onClick={() =>
                             setForm((p) => ({
                               ...p,
-                              sameAsMobile: e.target.checked,
-                              whatsappNumber: e.target.checked ? p.mobileNumber : p.whatsappNumber,
+                              sameAsMobile: !p.sameAsMobile,
+                              whatsappNumber: !p.sameAsMobile ? p.mobileNumber : p.whatsappNumber,
                             }))
                           }
-                          className="accent-[#0F5C4D]"
-                        />
-                        <span>Same as Mobile</span>
-                      </label>
+                          className="inline-flex items-center gap-2 text-[11px] font-medium text-stone-600 cursor-pointer"
+                        >
+                          <span>Same as mobile</span>
+                          <span
+                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                              form.sameAsMobile ? 'bg-[#0F5C4D]' : 'bg-stone-300'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                                form.sameAsMobile ? 'translate-x-4.5' : 'translate-x-1'
+                              }`}
+                            />
+                          </span>
+                        </button>
+                      </div>
+                      <input
+                        id="customer-whatsapp"
+                        type="tel"
+                        inputMode="tel"
+                        disabled={form.sameAsMobile}
+                        value={form.sameAsMobile ? form.mobileNumber : form.whatsappNumber}
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, whatsappNumber: e.target.value }))
+                        }
+                        placeholder="WhatsApp number for voucher"
+                        className={`${inputBaseClass} font-mono tabular-nums disabled:bg-stone-100 disabled:text-stone-500`}
+                      />
                     </div>
-                    <input
-                      id="customer-whatsapp"
-                      type="tel"
-                      disabled={form.sameAsMobile}
-                      value={form.sameAsMobile ? form.mobileNumber : form.whatsappNumber}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, whatsappNumber: e.target.value }))
-                      }
-                      placeholder="WhatsApp number for voucher"
-                      className={`${inputBaseClass} font-mono tabular-nums disabled:bg-stone-50 disabled:text-stone-500`}
-                    />
-                  </div>
-                </div>
-              </div>
 
-              {/* Section B: Hotel Details */}
-              <div className="pt-5 border-t border-stone-200 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
-                    <Building2 className="w-4 h-4 text-[#0F5C4D]" aria-hidden="true" />
-                    <h3>Hotel Details</h3>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {HOTEL_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => handleApplyHotelPreset(preset.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                          form.hotelName === preset.hotelName
-                            ? 'bg-[#0F5C4D] text-white border-[#0F5C4D]'
-                            : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
-                        }`}
-                      >
-                        Preset {preset.id.toUpperCase()}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div className="sm:col-span-2">
-                    <label htmlFor="hotel-name" className={labelBaseClass}>
-                      Hotel Name <span className="text-red-600">*</span>
-                    </label>
-                    <input
-                      id="hotel-name"
-                      type="text"
-                      value={form.hotelName}
-                      onChange={(e) => {
-                        setForm((p) => ({ ...p, hotelName: e.target.value }));
-                        setErrors((p) => ({ ...p, hotelName: undefined }));
-                      }}
-                      placeholder="Enter hotel / property name"
-                      className={inputBaseClass}
-                    />
-                    {errors.hotelName && (
-                      <p className="text-[11px] text-red-600 mt-1">{errors.hotelName}</p>
-                    )}
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label htmlFor="hotel-address" className={labelBaseClass}>
-                      Complete Hotel Address
-                    </label>
-                    <input
-                      id="hotel-address"
-                      type="text"
-                      value={form.hotelAddress}
-                      onChange={(e) => setForm((p) => ({ ...p, hotelAddress: e.target.value }))}
-                      placeholder="Street, landmark, area"
-                      className={inputBaseClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="hotel-city" className={labelBaseClass}>
-                      City
-                    </label>
-                    <input
-                      id="hotel-city"
-                      type="text"
-                      value={form.city}
-                      onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))}
-                      placeholder="City"
-                      className={inputBaseClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="hotel-state" className={labelBaseClass}>
-                      State
-                    </label>
-                    <input
-                      id="hotel-state"
-                      type="text"
-                      value={form.state}
-                      onChange={(e) => setForm((p) => ({ ...p, state: e.target.value }))}
-                      placeholder="State"
-                      className={inputBaseClass}
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label htmlFor="hotel-contact" className={labelBaseClass}>
-                      Hotel Contact Number
-                    </label>
-                    <input
-                      id="hotel-contact"
-                      type="tel"
-                      value={form.hotelContact}
-                      onChange={(e) => setForm((p) => ({ ...p, hotelContact: e.target.value }))}
-                      placeholder="+91 8757307968"
-                      className={`${inputBaseClass} font-mono tabular-nums`}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Section C: Room Details */}
-              <div className="pt-5 border-t border-stone-200 space-y-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
-                  <Hotel className="w-4 h-4 text-[#0F5C4D]" aria-hidden="true" />
-                  <h3>Room & Stay Details</h3>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label htmlFor="room-category-preset" className={labelBaseClass}>
-                      Quick Select B1/B2 Category
-                    </label>
-                    <select
-                      id="room-category-preset"
-                      value={
-                        ROOM_CATEGORY_PRESETS.some((r) => r.label === form.roomCategory)
-                          ? form.roomCategory
-                          : ''
-                      }
-                      onChange={(e) => {
-                        if (e.target.value) handleApplyRoomCategoryPreset(e.target.value);
-                      }}
-                      className={inputBaseClass}
-                    >
-                      <option value="">Custom or pick B1/B2 room…</option>
-                      {ROOM_CATEGORY_PRESETS.map((preset) => (
-                        <option key={`${preset.branchTag}-${preset.label}`} value={preset.label}>
-                          [{preset.branchTag}] {preset.label} ({formatCurrencyINR(preset.suggestedPrice)})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor="room-category-input" className={labelBaseClass}>
-                      Room Category <span className="text-red-600">*</span>
-                    </label>
-                    <input
-                      id="room-category-input"
-                      type="text"
-                      value={form.roomCategory}
-                      onChange={(e) => {
-                        setForm((p) => ({ ...p, roomCategory: e.target.value }));
-                        setErrors((p) => ({ ...p, roomCategory: undefined }));
-                      }}
-                      placeholder="e.g. Deluxe AC Room / Suite"
-                      className={inputBaseClass}
-                    />
-                    {errors.roomCategory && (
-                      <p className="text-[11px] text-red-600 mt-1">{errors.roomCategory}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label htmlFor="room-number" className={labelBaseClass}>
-                      Room Number
-                    </label>
-                    <input
-                      id="room-number"
-                      type="text"
-                      value={form.roomNumber}
-                      onChange={(e) => setForm((p) => ({ ...p, roomNumber: e.target.value }))}
-                      placeholder="e.g. 101, 204"
-                      className={`${inputBaseClass} font-mono`}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label htmlFor="num-rooms" className={labelBaseClass}>
-                        Rooms
+                      <label htmlFor="customer-email" className={labelBaseClass}>
+                        Email Address
                       </label>
                       <input
+                        id="customer-email"
+                        type="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        value={form.email}
+                        onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                        placeholder="guest@example.com"
+                        className={inputBaseClass}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* STEP 2: HOTEL DETAILS */}
+                <div
+                  className={`space-y-4 lg:pt-5 lg:border-t lg:border-stone-200 ${
+                    mobileStep === 'hotel' ? 'block' : 'hidden lg:block'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
+                      <Building2 className="w-4 h-4 text-[#0F5C4D]" aria-hidden="true" />
+                      <h3>Hotel Details</h3>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-100">
+                      {HOTEL_PRESETS.map((preset) => {
+                        const active = form.hotelName === preset.hotelName;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => handleApplyHotelPreset(preset.id)}
+                            className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                              active
+                                ? 'bg-[#0F5C4D] text-white shadow-sm'
+                                : 'text-stone-700 hover:text-stone-900'
+                            }`}
+                          >
+                            {preset.id.toUpperCase()} Property
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="sm:col-span-2">
+                      <label htmlFor="hotel-name" className={labelBaseClass}>
+                        Hotel Name <span className="text-red-600">*</span>
+                      </label>
+                      <input
+                        id="hotel-name"
+                        type="text"
+                        value={form.hotelName}
+                        onChange={(e) => {
+                          setForm((p) => ({ ...p, hotelName: e.target.value }));
+                          setErrors((p) => ({ ...p, hotelName: undefined }));
+                        }}
+                        placeholder="Enter hotel / property name"
+                        className={inputBaseClass}
+                      />
+                      {errors.hotelName && (
+                        <p className="text-xs text-red-600 mt-1">{errors.hotelName}</p>
+                      )}
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label htmlFor="hotel-address" className={labelBaseClass}>
+                        Complete Hotel Address
+                      </label>
+                      <input
+                        id="hotel-address"
+                        type="text"
+                        value={form.hotelAddress}
+                        onChange={(e) => setForm((p) => ({ ...p, hotelAddress: e.target.value }))}
+                        placeholder="Street, landmark, area"
+                        className={inputBaseClass}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="hotel-city" className={labelBaseClass}>
+                        City
+                      </label>
+                      <input
+                        id="hotel-city"
+                        type="text"
+                        value={form.city}
+                        onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))}
+                        placeholder="City"
+                        className={inputBaseClass}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="hotel-state" className={labelBaseClass}>
+                        State
+                      </label>
+                      <input
+                        id="hotel-state"
+                        type="text"
+                        value={form.state}
+                        onChange={(e) => setForm((p) => ({ ...p, state: e.target.value }))}
+                        placeholder="State"
+                        className={inputBaseClass}
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label htmlFor="hotel-contact" className={labelBaseClass}>
+                        Hotel Contact Number
+                      </label>
+                      <input
+                        id="hotel-contact"
+                        type="tel"
+                        inputMode="tel"
+                        value={form.hotelContact}
+                        onChange={(e) => setForm((p) => ({ ...p, hotelContact: e.target.value }))}
+                        placeholder="+91 8757307968"
+                        className={`${inputBaseClass} font-mono tabular-nums`}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* STEP 3: ROOM & STAY DETAILS */}
+                <div
+                  className={`space-y-4 lg:pt-5 lg:border-t lg:border-stone-200 ${
+                    mobileStep === 'room' ? 'block' : 'hidden lg:block'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
+                      <Hotel className="w-4 h-4 text-[#0F5C4D]" aria-hidden="true" />
+                      <h3>Room & Stay Details</h3>
+                    </div>
+                    <span className="lg:hidden text-[11px] font-medium text-stone-400">
+                      Step 3 of 4
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="room-category-preset" className={labelBaseClass}>
+                        Quick Select B1/B2 Category
+                      </label>
+                      <select
+                        id="room-category-preset"
+                        value={
+                          ROOM_CATEGORY_PRESETS.some((r) => r.label === form.roomCategory)
+                            ? form.roomCategory
+                            : ''
+                        }
+                        onChange={(e) => {
+                          if (e.target.value) handleApplyRoomCategoryPreset(e.target.value);
+                        }}
+                        className={inputBaseClass}
+                      >
+                        <option value="">Custom or pick B1/B2 room…</option>
+                        {ROOM_CATEGORY_PRESETS.map((preset) => (
+                          <option
+                            key={`${preset.branchTag}-${preset.label}`}
+                            value={preset.label}
+                          >
+                            [{preset.branchTag}] {preset.label} (
+                            {formatCurrencyINR(preset.suggestedPrice)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label htmlFor="room-category-input" className={labelBaseClass}>
+                        Room Category <span className="text-red-600">*</span>
+                      </label>
+                      <input
+                        id="room-category-input"
+                        type="text"
+                        value={form.roomCategory}
+                        onChange={(e) => {
+                          setForm((p) => ({ ...p, roomCategory: e.target.value }));
+                          setErrors((p) => ({ ...p, roomCategory: undefined }));
+                        }}
+                        placeholder="e.g. Deluxe AC Room / Suite"
+                        className={inputBaseClass}
+                      />
+                      {errors.roomCategory && (
+                        <p className="text-xs text-red-600 mt-1">{errors.roomCategory}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label htmlFor="room-number" className={labelBaseClass}>
+                        Room Number
+                      </label>
+                      <input
+                        id="room-number"
+                        type="text"
+                        value={form.roomNumber}
+                        onChange={(e) => setForm((p) => ({ ...p, roomNumber: e.target.value }))}
+                        placeholder="e.g. 101, 204"
+                        className={`${inputBaseClass} font-mono`}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <StepperControl
                         id="num-rooms"
-                        type="number"
+                        label="Rooms"
+                        value={form.numberOfRooms}
                         min={1}
                         max={25}
-                        value={form.numberOfRooms}
-                        onChange={(e) => handleNumericFieldChange('numberOfRooms', e.target.value)}
-                        className={`${inputBaseClass} font-mono tabular-nums`}
+                        onChange={(val) => handleNumericFieldChange('numberOfRooms', val)}
                       />
-                    </div>
-                    <div>
-                      <label htmlFor="num-adults" className={labelBaseClass}>
-                        Adults
-                      </label>
-                      <input
+                      <StepperControl
                         id="num-adults"
-                        type="number"
+                        label="Adults"
+                        value={form.adults}
                         min={1}
                         max={50}
-                        value={form.adults}
-                        onChange={(e) => handleNumericFieldChange('adults', e.target.value)}
-                        className={`${inputBaseClass} font-mono tabular-nums`}
+                        onChange={(val) => handleNumericFieldChange('adults', val)}
                       />
-                    </div>
-                    <div>
-                      <label htmlFor="num-children" className={labelBaseClass}>
-                        Children
-                      </label>
-                      <input
+                      <StepperControl
                         id="num-children"
-                        type="number"
+                        label="Children"
+                        value={form.children}
                         min={0}
                         max={30}
-                        value={form.children}
-                        onChange={(e) => handleNumericFieldChange('children', e.target.value)}
-                        className={`${inputBaseClass} font-mono tabular-nums`}
+                        onChange={(val) => handleNumericFieldChange('children', val)}
                       />
                     </div>
-                  </div>
 
-                  <div>
-                    <label htmlFor="checkin-date" className={labelBaseClass}>
-                      Check-in Date <span className="text-red-600">*</span>
-                    </label>
-                    <input
-                      id="checkin-date"
-                      type="date"
-                      value={form.checkInDate}
-                      onChange={(e) => handleDateChange('checkInDate', e.target.value)}
-                      className={`${inputBaseClass} font-mono tabular-nums`}
-                    />
-                    {errors.checkInDate && (
-                      <p className="text-[11px] text-red-600 mt-1">{errors.checkInDate}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label htmlFor="checkin-time" className={labelBaseClass}>
-                      Check-in Time
-                    </label>
-                    <input
-                      id="checkin-time"
-                      type="time"
-                      value={form.checkInTime}
-                      onChange={(e) => setForm((p) => ({ ...p, checkInTime: e.target.value }))}
-                      className={`${inputBaseClass} font-mono tabular-nums`}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="checkout-date" className={labelBaseClass}>
-                      Check-out Date <span className="text-red-600">*</span>
-                    </label>
-                    <input
-                      id="checkout-date"
-                      type="date"
-                      min={form.checkInDate}
-                      value={form.checkOutDate}
-                      onChange={(e) => handleDateChange('checkOutDate', e.target.value)}
-                      className={`${inputBaseClass} font-mono tabular-nums`}
-                    />
-                    {errors.checkOutDate && (
-                      <p className="text-[11px] text-red-600 mt-1">{errors.checkOutDate}</p>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
                     <div>
-                      <label htmlFor="checkout-time" className={labelBaseClass}>
-                        Check-out Time
+                      <label htmlFor="checkin-date" className={labelBaseClass}>
+                        Check-in Date <span className="text-red-600">*</span>
                       </label>
                       <input
-                        id="checkout-time"
+                        id="checkin-date"
+                        type="date"
+                        value={form.checkInDate}
+                        onChange={(e) => handleDateChange('checkInDate', e.target.value)}
+                        className={`${inputBaseClass} font-mono tabular-nums`}
+                      />
+                      {errors.checkInDate && (
+                        <p className="text-xs text-red-600 mt-1">{errors.checkInDate}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label htmlFor="checkin-time" className={labelBaseClass}>
+                        Check-in Time
+                      </label>
+                      <input
+                        id="checkin-time"
                         type="time"
-                        value={form.checkOutTime}
-                        onChange={(e) => setForm((p) => ({ ...p, checkOutTime: e.target.value }))}
+                        value={form.checkInTime}
+                        onChange={(e) => setForm((p) => ({ ...p, checkInTime: e.target.value }))}
                         className={`${inputBaseClass} font-mono tabular-nums`}
                       />
                     </div>
+
                     <div>
-                      <label htmlFor="total-nights" className={labelBaseClass}>
-                        Total Nights
+                      <label htmlFor="checkout-date" className={labelBaseClass}>
+                        Check-out Date <span className="text-red-600">*</span>
                       </label>
                       <input
+                        id="checkout-date"
+                        type="date"
+                        min={form.checkInDate}
+                        value={form.checkOutDate}
+                        onChange={(e) => handleDateChange('checkOutDate', e.target.value)}
+                        className={`${inputBaseClass} font-mono tabular-nums`}
+                      />
+                      {errors.checkOutDate && (
+                        <p className="text-xs text-red-600 mt-1">{errors.checkOutDate}</p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label htmlFor="checkout-time" className={labelBaseClass}>
+                          Check-out Time
+                        </label>
+                        <input
+                          id="checkout-time"
+                          type="time"
+                          value={form.checkOutTime}
+                          onChange={(e) =>
+                            setForm((p) => ({ ...p, checkOutTime: e.target.value }))
+                          }
+                          className={`${inputBaseClass} font-mono tabular-nums`}
+                        />
+                      </div>
+                      <StepperControl
                         id="total-nights"
-                        type="number"
+                        label="Nights"
+                        value={form.totalNights}
                         min={1}
                         max={90}
-                        value={form.totalNights}
-                        onChange={(e) => handleNumericFieldChange('totalNights', e.target.value)}
-                        className={`${inputBaseClass} font-mono tabular-nums bg-stone-50 font-semibold`}
+                        onChange={(val) => handleNumericFieldChange('totalNights', val)}
                       />
                     </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Section D: Payment Details */}
-              <div className="pt-5 border-t border-stone-200 space-y-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
-                  <IndianRupee className="w-4 h-4 text-[#0F5C4D]" aria-hidden="true" />
-                  <h3>Payment Details</h3>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
-                  <div>
-                    <label htmlFor="price-per-night" className={labelBaseClass}>
-                      Room Price / Night (₹)
-                    </label>
-                    <input
-                      id="price-per-night"
-                      type="number"
-                      min={0}
-                      value={form.pricePerNight}
-                      onChange={(e) => handleNumericFieldChange('pricePerNight', e.target.value)}
-                      className={`${inputBaseClass} font-mono tabular-nums`}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="total-room-amount" className={labelBaseClass}>
-                      Total Room Amount (₹)
-                    </label>
-                    <input
-                      id="total-room-amount"
-                      type="number"
-                      min={0}
-                      value={form.totalRoomAmount}
-                      onChange={(e) => handleTotalRoomAmountChange(e.target.value)}
-                      className={`${inputBaseClass} font-mono tabular-nums bg-stone-50`}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="extra-charges" className={labelBaseClass}>
-                      Extra Charges (₹)
-                    </label>
-                    <input
-                      id="extra-charges"
-                      type="number"
-                      min={0}
-                      value={form.extraCharges}
-                      onChange={(e) => handleNumericFieldChange('extraCharges', e.target.value)}
-                      className={`${inputBaseClass} font-mono tabular-nums`}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="discount-amount" className={labelBaseClass}>
-                      Discount (₹)
-                    </label>
-                    <input
-                      id="discount-amount"
-                      type="number"
-                      min={0}
-                      value={form.discount}
-                      onChange={(e) => handleNumericFieldChange('discount', e.target.value)}
-                      className={`${inputBaseClass} font-mono tabular-nums`}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="total-booking-amount" className={labelBaseClass}>
-                      Total Booking Amount (₹)
-                    </label>
-                    <input
-                      id="total-booking-amount"
-                      type="text"
-                      readOnly
-                      value={formatCurrencyINR(form.totalBookingAmount)}
-                      className={`${inputBaseClass} font-mono tabular-nums bg-stone-50 font-bold text-stone-900`}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="advance-paid" className={labelBaseClass}>
-                      Advance Received (₹)
-                    </label>
-                    <input
-                      id="advance-paid"
-                      type="number"
-                      min={0}
-                      value={form.advancePaid}
-                      onChange={(e) => handleNumericFieldChange('advancePaid', e.target.value)}
-                      className={`${inputBaseClass} font-mono tabular-nums border-teal-300`}
-                    />
-                  </div>
-                </div>
-
-                {/* Highlighted Balance Due Auto-Calculation */}
-                <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-semibold text-amber-950">
-                      Balance Due (Auto-calculated: Total Booking Amount − Advance Received)
-                    </div>
-                    <div className="text-[11px] text-amber-800 mt-0.5 tabular-nums">
-                      {formatCurrencyINR(form.totalBookingAmount)} − {formatCurrencyINR(form.advancePaid)}
-                    </div>
-                  </div>
-                  <div className="font-mono text-xl font-bold text-amber-900 tabular-nums">
-                    {formatCurrencyINR(form.balanceDue)}
-                  </div>
-                </div>
-              </div>
-
-              {/* Section E: Additional Information */}
-              <div className="pt-5 border-t border-stone-200 space-y-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
-                  <FileText className="w-4 h-4 text-[#0F5C4D]" aria-hidden="true" />
-                  <h3>Additional Information</h3>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label htmlFor="special-requests" className={labelBaseClass}>
-                      Special Requests
-                    </label>
-                    <textarea
-                      id="special-requests"
-                      rows={2}
-                      value={form.specialRequests}
-                      onChange={(e) => setForm((p) => ({ ...p, specialRequests: e.target.value }))}
-                      placeholder="Early check-in, extra bed, dietary notes…"
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-[#0F5C4D]"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="booking-notes" className={labelBaseClass}>
-                      Booking Notes (Internal Desk)
-                    </label>
-                    <textarea
-                      id="booking-notes"
-                      rows={2}
-                      value={form.bookingNotes}
-                      onChange={(e) => setForm((p) => ({ ...p, bookingNotes: e.target.value }))}
-                      placeholder="Payment reference, front-desk notes…"
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-[#0F5C4D]"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Form Submit Bar */}
-              <div className="pt-4 border-t border-stone-200 flex flex-wrap items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPreviewDraftMode(true);
-                    voucherRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                  }}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-100 text-stone-800 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                {/* STEP 4: PAYMENT & NOTES */}
+                <div
+                  className={`space-y-5 lg:pt-5 lg:border-t lg:border-stone-200 ${
+                    mobileStep === 'payment' ? 'block' : 'hidden lg:block'
+                  }`}
                 >
-                  <Eye className="w-4 h-4" aria-hidden="true" />
-                  <span>Preview Form in Voucher</span>
-                </button>
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
+                        <IndianRupee className="w-4 h-4 text-[#0F5C4D]" aria-hidden="true" />
+                        <h3>Payment Details</h3>
+                      </div>
+                      <span className="lg:hidden text-[11px] font-medium text-stone-400">
+                        Step 4 of 4
+                      </span>
+                    </div>
 
-                <button
-                  type="submit"
-                  className="min-h-[48px] px-7 py-2.5 rounded-xl bg-[#0F5C4D] hover:bg-[#0B473B] active:scale-[0.98] text-white text-sm font-semibold shadow-sm shadow-teal-950/15 inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
-                >
-                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                  <span>Confirm Booking</span>
-                </button>
-              </div>
-            </form>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+                      <div>
+                        <label htmlFor="price-per-night" className={labelBaseClass}>
+                          Price / Night (₹)
+                        </label>
+                        <input
+                          id="price-per-night"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          value={form.pricePerNight}
+                          onChange={(e) =>
+                            handleNumericFieldChange('pricePerNight', e.target.value)
+                          }
+                          className={`${inputBaseClass} font-mono tabular-nums`}
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="total-room-amount" className={labelBaseClass}>
+                          Room Amount (₹)
+                        </label>
+                        <input
+                          id="total-room-amount"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          value={form.totalRoomAmount}
+                          onChange={(e) => handleTotalRoomAmountChange(e.target.value)}
+                          className={`${inputBaseClass} font-mono tabular-nums bg-stone-50`}
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="extra-charges" className={labelBaseClass}>
+                          Extra Charges (₹)
+                        </label>
+                        <input
+                          id="extra-charges"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          value={form.extraCharges}
+                          onChange={(e) =>
+                            handleNumericFieldChange('extraCharges', e.target.value)
+                          }
+                          className={`${inputBaseClass} font-mono tabular-nums`}
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="discount-amount" className={labelBaseClass}>
+                          Discount (₹)
+                        </label>
+                        <input
+                          id="discount-amount"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          value={form.discount}
+                          onChange={(e) => handleNumericFieldChange('discount', e.target.value)}
+                          className={`${inputBaseClass} font-mono tabular-nums`}
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="total-booking-amount" className={labelBaseClass}>
+                          Total Amount (₹)
+                        </label>
+                        <input
+                          id="total-booking-amount"
+                          type="text"
+                          readOnly
+                          value={formatCurrencyINR(form.totalBookingAmount)}
+                          className={`${inputBaseClass} font-mono tabular-nums bg-stone-50 font-bold text-stone-900`}
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="advance-paid" className={labelBaseClass}>
+                          Advance Paid (₹)
+                        </label>
+                        <input
+                          id="advance-paid"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          value={form.advancePaid}
+                          onChange={(e) =>
+                            handleNumericFieldChange('advancePaid', e.target.value)
+                          }
+                          className={`${inputBaseClass} font-mono tabular-nums border-teal-300`}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Auto-calculated Balance Due Summary */}
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50/75 px-4 py-3.5 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-semibold text-amber-950">
+                          Balance Due (Auto-calculated)
+                        </div>
+                        <div className="text-[11px] text-amber-800 mt-0.5 tabular-nums">
+                          {formatCurrencyINR(form.totalBookingAmount)} −{' '}
+                          {formatCurrencyINR(form.advancePaid)}
+                        </div>
+                      </div>
+                      <div className="font-mono text-xl font-bold text-amber-900 tabular-nums">
+                        {formatCurrencyINR(form.balanceDue)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Additional Notes */}
+                  <div className="pt-4 border-t border-stone-200 space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
+                      <FileText className="w-4 h-4 text-[#0F5C4D]" aria-hidden="true" />
+                      <h3>Additional Information</h3>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label htmlFor="special-requests" className={labelBaseClass}>
+                          Special Requests
+                        </label>
+                        <textarea
+                          id="special-requests"
+                          rows={2}
+                          value={form.specialRequests}
+                          onChange={(e) =>
+                            setForm((p) => ({ ...p, specialRequests: e.target.value }))
+                          }
+                          placeholder="Early check-in, extra bed, dietary notes…"
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50/70 lg:bg-white border border-stone-200 text-[15px] lg:text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-[#0F5C4D]"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="booking-notes" className={labelBaseClass}>
+                          Booking Notes
+                        </label>
+                        <textarea
+                          id="booking-notes"
+                          rows={2}
+                          value={form.bookingNotes}
+                          onChange={(e) =>
+                            setForm((p) => ({ ...p, bookingNotes: e.target.value }))
+                          }
+                          placeholder="Payment reference, front-desk notes…"
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50/70 lg:bg-white border border-stone-200 text-[15px] lg:text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-[#0F5C4D]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* MOBILE WIZARD ACTION BAR */}
+                <div className="lg:hidden pt-3 border-t border-stone-200 space-y-2.5">
+                  <div className="flex items-center gap-2.5">
+                    {activeStepIndex > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleStepBack}
+                        className="min-h-[48px] px-4 rounded-xl border border-stone-200 bg-white text-stone-800 text-sm font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer shrink-0"
+                      >
+                        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                        <span>Back</span>
+                      </button>
+                    )}
+
+                    {activeStepIndex < FORM_STEPS.length - 1 ? (
+                      <button
+                        type="button"
+                        onClick={handleStepNext}
+                        className="flex-1 min-h-[48px] px-5 rounded-xl bg-[#0F5C4D] hover:bg-[#0B473B] active:scale-[0.98] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+                      >
+                        <span>Next: {FORM_STEPS[activeStepIndex + 1].label}</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        className="flex-1 min-h-[50px] px-5 rounded-xl bg-[#0F5C4D] hover:bg-[#0B473B] active:scale-[0.98] text-white text-sm font-semibold shadow-sm inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                        <span>Confirm Booking</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handlePreviewDraftVoucher}
+                    className="w-full min-h-[44px] rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                    <span>Preview Draft Voucher</span>
+                  </button>
+                </div>
+
+                {/* DESKTOP SUBMIT BAR */}
+                <div className="hidden lg:flex pt-4 border-t border-stone-200 items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={handlePreviewDraftVoucher}
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-100 text-stone-800 text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                    <span>Preview Form in Voucher</span>
+                  </button>
+
+                  <button
+                    type="submit"
+                    className="min-h-[48px] px-7 py-2.5 rounded-xl bg-[#0F5C4D] hover:bg-[#0B473B] active:scale-[0.98] text-white text-sm font-semibold shadow-sm inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                    <span>Confirm Booking</span>
+                  </button>
+                </div>
+              </form>
+            </div>
           </section>
 
-          {/* Right Column: Confirmation Voucher Preview & PDF Design */}
-          <div ref={voucherRef} className="lg:col-span-5 lg:sticky lg:top-6 space-y-3">
-            {/* Switch between Confirmed/Selected Voucher vs Live Form Draft */}
-            <div className="no-print flex items-center justify-between gap-2 bg-white rounded-xl border border-stone-200 p-1.5">
+          {/* RIGHT: VOUCHER PREVIEW (Mobile Tab: 'voucher' | Desktop: sticky | Always visible on print) */}
+          <div
+            ref={voucherRef}
+            className={`lg:col-span-5 lg:sticky lg:top-6 space-y-3 print:block ${
+              mobileTab === 'voucher' ? 'block' : 'hidden lg:block'
+            }`}
+          >
+            <div className="no-print grid grid-cols-2 gap-1.5 bg-white rounded-2xl lg:rounded-xl border border-stone-200 p-1.5">
               <button
                 type="button"
                 onClick={() => setPreviewDraftMode(false)}
-                className={`flex-1 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`min-h-[44px] lg:min-h-[38px] px-3 py-1.5 rounded-xl lg:rounded-lg text-xs font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
                   !previewDraftMode
                     ? 'bg-[#0F5C4D] text-white'
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                Selected / Confirmed Voucher
+                Confirmed Voucher
               </button>
               <button
                 type="button"
                 onClick={() => setPreviewDraftMode(true)}
-                className={`flex-1 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`min-h-[44px] lg:min-h-[38px] px-3 py-1.5 rounded-xl lg:rounded-lg text-xs font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
                   previewDraftMode
                     ? 'bg-[#0F5C4D] text-white'
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                Live Form Draft Preview
+                Live Draft Preview
               </button>
             </div>
 
@@ -1118,13 +1451,15 @@ export function ManualReservationHome() {
           </div>
         </div>
 
-        {/* Latest 3 Bookings History Section */}
+        {/* RECENT BOOKINGS (LATEST 3) (Mobile Tab: 'recent' | Desktop: always visible) */}
         <section
           id="booking-history-section"
           aria-labelledby="booking-history-heading"
-          className="no-print bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-4"
+          className={`no-print lg:bg-white lg:rounded-2xl lg:border lg:border-stone-200 lg:p-6 space-y-4 ${
+            mobileTab === 'recent' ? 'block' : 'hidden lg:block'
+          }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-stone-200">
+          <div className="hidden lg:flex items-center justify-between gap-2 pb-4 border-b border-stone-200">
             <div>
               <h2
                 id="booking-history-heading"
@@ -1208,7 +1543,7 @@ export function ManualReservationHome() {
                       </td>
                       <td className="py-3 px-3.5 align-top">
                         <span
-                          className={`inline-block px-2 py-1 rounded-lg border text-[11px] font-semibold whitespace-nowrap ${getStatusPillStyle(
+                          className={`inline-block px-2 py-1 rounded-lg border text-[11px] font-semibold whitespace-nowrap ${getStatusClasses(
                             booking.status
                           )}`}
                         >
@@ -1219,14 +1554,7 @@ export function ManualReservationHome() {
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => {
-                              setSelectedBookingId(booking.bookingId);
-                              setPreviewDraftMode(false);
-                              voucherRef.current?.scrollIntoView({
-                                behavior: 'smooth',
-                                block: 'nearest',
-                              });
-                            }}
+                            onClick={() => handleOpenVoucherFor(booking.bookingId)}
                             className="min-h-[34px] px-2.5 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-100 text-stone-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1249,28 +1577,28 @@ export function ManualReservationHome() {
             </table>
           </div>
 
-          {/* Mobile Card List (Latest 3) */}
+          {/* Mobile App Cards (Latest 3) */}
           <div className="lg:hidden space-y-3">
             {latestBookings.map((booking) => (
               <article
                 key={booking.bookingId}
-                className="rounded-2xl border border-stone-200 p-4 space-y-3 bg-white"
+                className="rounded-3xl border border-stone-200 bg-white p-4 space-y-3.5"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-mono text-xs font-semibold text-stone-900 tabular-nums">
-                      {booking.bookingId}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs font-medium text-stone-500 tabular-nums">
+                      {booking.bookingId} · {formatReadableDate(booking.bookingDate)}
                     </div>
-                    <h3 className="font-display text-base font-bold text-stone-900 mt-0.5">
+                    <h3 className="font-display text-lg font-bold text-stone-900 mt-0.5 truncate">
                       {booking.customerName}
                     </h3>
-                    <div className="text-xs text-stone-500 font-mono tabular-nums">
-                      {booking.mobileNumber} · {formatReadableDate(booking.bookingDate)}
+                    <div className="text-xs text-stone-500 font-mono tabular-nums mt-0.5">
+                      {booking.mobileNumber}
                     </div>
                   </div>
 
                   <span
-                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold shrink-0 ${getStatusPillStyle(
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold shrink-0 ${getStatusClasses(
                       booking.status
                     )}`}
                   >
@@ -1278,65 +1606,180 @@ export function ManualReservationHome() {
                   </span>
                 </div>
 
-                <div className="text-xs text-stone-700 space-y-0.5 border-t border-stone-100 pt-2.5">
-                  <div className="font-semibold text-stone-900">{booking.hotelName}</div>
-                  <div>
+                <div className="text-xs text-stone-700 space-y-1 border-t border-stone-100 pt-3">
+                  <div className="font-semibold text-stone-900 truncate">{booking.hotelName}</div>
+                  <div className="text-stone-600">
                     {booking.roomCategory} · Room {booking.roomNumber || '—'}
                   </div>
-                  <div className="text-stone-500 tabular-nums">
-                    {formatReadableDate(booking.checkInDate)} →{' '}
-                    {formatReadableDate(booking.checkOutDate)} ({booking.totalNights}N)
+                  <div className="flex items-center gap-1.5 text-stone-500 tabular-nums">
+                    <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {formatReadableDate(booking.checkInDate)} →{' '}
+                      {formatReadableDate(booking.checkOutDate)} · {booking.totalNights}N
+                    </span>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-stone-100 text-xs">
+                <div className="grid grid-cols-3 gap-2 pt-3 border-t border-stone-100">
                   <div>
                     <div className="text-[11px] text-stone-500">Total</div>
-                    <div className="font-mono font-bold text-stone-900 tabular-nums">
+                    <div className="font-mono text-sm font-bold text-stone-900 tabular-nums">
                       {formatCurrencyINR(booking.totalBookingAmount)}
                     </div>
                   </div>
                   <div>
                     <div className="text-[11px] text-stone-500">Advance</div>
-                    <div className="font-mono font-semibold text-teal-800 tabular-nums">
+                    <div className="font-mono text-sm font-semibold text-teal-800 tabular-nums">
                       {formatCurrencyINR(booking.advancePaid)}
                     </div>
                   </div>
                   <div>
                     <div className="text-[11px] text-stone-500">Balance</div>
-                    <div className="font-mono font-bold text-amber-800 tabular-nums">
+                    <div className="font-mono text-sm font-bold text-amber-800 tabular-nums">
                       {formatCurrencyINR(booking.balanceDue)}
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-1">
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
                   <button
                     type="button"
-                    onClick={() => {
-                      setSelectedBookingId(booking.bookingId);
-                      setPreviewDraftMode(false);
-                      voucherRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }}
-                    className="flex-1 min-h-[42px] px-3 py-2 rounded-xl border border-stone-200 bg-white text-stone-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    onClick={() => handleOpenVoucherFor(booking.bookingId)}
+                    className="min-h-[46px] px-3 rounded-xl border border-stone-200 bg-white active:scale-[0.98] text-stone-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                   >
-                    <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Eye className="w-4 h-4" aria-hidden="true" />
                     <span>View Voucher</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => downloadVoucherPdf(booking)}
-                    className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#0F5C4D] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-[46px] px-3 rounded-xl bg-[#0F5C4D] active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Download PDF Again</span>
+                    <Download className="w-4 h-4" aria-hidden="true" />
+                    <span>Download PDF</span>
                   </button>
                 </div>
               </article>
             ))}
           </div>
         </section>
+
+        {/* MOBILE APP ROOM CATALOGUES TAB (Direct links to untouched /b1/ and /b2/) */}
+        <section
+          aria-label="Room catalogues"
+          className={`no-print space-y-3 ${mobileTab === 'rooms' ? 'block lg:hidden' : 'hidden'}`}
+        >
+          <button
+            type="button"
+            onClick={() => handleOpenBranchUrl('b1')}
+            className="w-full text-left rounded-3xl border border-stone-200 bg-white p-5 flex items-center justify-between gap-4 active:scale-[0.99] transition-transform cursor-pointer"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-12 h-12 rounded-2xl bg-teal-50 text-[#0F5C4D] flex items-center justify-center shrink-0">
+                <Building2 className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-stone-500">Branch B1 · /b1/</div>
+                <div className="font-display text-lg font-bold text-stone-900 truncate">
+                  B1 Room Cards
+                </div>
+                <div className="text-xs text-stone-500 mt-0.5 truncate">
+                  Browse tariffs, photos & WhatsApp booking
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-stone-400 shrink-0" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleOpenBranchUrl('b2')}
+            className="w-full text-left rounded-3xl border border-stone-200 bg-white p-5 flex items-center justify-between gap-4 active:scale-[0.99] transition-transform cursor-pointer"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-12 h-12 rounded-2xl bg-teal-50 text-[#0F5C4D] flex items-center justify-center shrink-0">
+                <Hotel className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-stone-500">Branch B2 · /b2/</div>
+                <div className="font-display text-lg font-bold text-stone-900 truncate">
+                  B2 Room Cards
+                </div>
+                <div className="text-xs text-stone-500 mt-0.5 truncate">
+                  Browse tariffs, photos & WhatsApp booking
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-stone-400 shrink-0" aria-hidden="true" />
+          </button>
+
+          <div className="rounded-3xl border border-stone-200 bg-white p-5 space-y-3">
+            <div className="flex items-start gap-3">
+              <MessageCircle className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <div className="text-xs font-semibold text-stone-900">
+                  Reservation WhatsApp Contact
+                </div>
+                <div className="font-mono text-sm font-bold text-stone-800 tabular-nums mt-0.5">
+                  {WHATSAPP_RESERVATION_DISPLAY}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3 pt-3 border-t border-stone-100">
+              <ShieldCheck className="w-5 h-5 text-[#0F5C4D] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="text-xs text-stone-600 leading-relaxed">
+                No booking details entered on this home page are saved to any server, database, or
+                browser storage. Data stays only in memory while this page is open.
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
+
+      {/* MOBILE FIXED BOTTOM TAB BAR (Single sticky surface, <= 15% viewport height) */}
+      <nav
+        aria-label="App navigation"
+        className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-4 h-16 items-center">
+          {(
+            [
+              { id: 'book', label: 'Book', icon: PlusCircle },
+              { id: 'voucher', label: 'Voucher', icon: ReceiptText },
+              { id: 'recent', label: 'Recent', icon: Clock },
+              { id: 'rooms', label: 'Rooms', icon: Building2 },
+            ] as const
+          ).map(({ id, label, icon: Icon }) => {
+            const active = mobileTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => {
+                  setMobileTab(id);
+                  scrollToTopSmooth();
+                }}
+                className={`min-h-[48px] h-full flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                  active ? 'text-[#0F5C4D]' : 'text-stone-500 hover:text-stone-800'
+                }`}
+              >
+                <span
+                  className={`px-3.5 py-1 rounded-full transition-colors ${
+                    active ? 'bg-teal-50' : 'bg-transparent'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 1.9} aria-hidden="true" />
+                </span>
+                <span className={`text-[10px] tracking-tight ${active ? 'font-bold' : 'font-medium'}`}>
+                  {label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }
